@@ -38,3 +38,10 @@ in its header referring to this file.
   Results are bit-for-bit identical to the original code (HAPCryptoTest
   and a one-off differential test of all `HAPCrypto.h` functions against
   the original implementation).
+- `Tests/HAPCryptoTest.c` (P7) - the macro `test_chacha20_poly1305_inc`
+  did not compile (missing opening brace and local variables), so the
+  tests under `#if HAP_IP` (HMAC-SHA1, AES-CTR, incremental
+  ChaCha20-Poly1305) were never built upstream: the test does not include
+  `HAP+Internal.h` and `HAP_IP` was undefined. The macro is now a
+  self-contained block (loop index `size_t` for `-Wsign-compare`) and
+  the test targets define `HAP_IP=1` (`xcodegen/tests.yml`).

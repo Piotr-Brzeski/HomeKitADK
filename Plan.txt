@@ -413,7 +413,7 @@ Kryterium wyjścia: fork, gałąź xcodegen, pusty szkielet plików.
            test_chacha20_poly1305_inc jest uszkodzone (brak "{"
            i deklaracji t, c, m, ret, pt_len). Przebieg bazowy z kroku
            4 nie sprawdzał więc HMAC (ani PBKDF2 - brak testu).
-           Decyzja o naprawie testu - patrz 8.
+           Decyzja o naprawie testu - patrz 8; naprawione łatą P7.
          - Zastępcza bramka: jednorazowy test różnicowy (poza
            repozytorium) wywołujący wszystkie funkcje HAPCrypto.h
            (hash, HMAC-SHA1 z/bez aad, HKDF, PBKDF2, ChaCha20-Poly1305
@@ -474,6 +474,26 @@ Kryterium wyjścia: fork, gałąź xcodegen, pusty szkielet plików.
       WALIDACJA: NIEPOTRZEBNE - PAL już ustawia signal(SIGPIPE,
       SIG_IGN) (0.3). Test zerwania połączenia z 4.3 zostaje jako
       potwierdzenie.
+  [x] P7  Tests/HAPCryptoTest.c - naprawa martwych testów pod
+      #if HAP_IP (DECYZJA 2026-12-05, opcja (a) z sekcji 8).
+      ZROBIONE (2026-12-05):
+      - test_chacha20_poly1305_inc jako samodzielny blok: brakujące
+        "{" oraz deklaracje t, c, m, ret, pt_len (wzorem
+        test_chacha20_poly1305); indeks pętli dekodowania int -> size_t
+        (-Wsign-compare z -Wextra, -Werror).
+      - tests.yml: HAP_IP=1 w hap-test-settings (Debug i Release) -
+        domyślna wartość z HAP+Internal.h, więc zmienia tylko
+        HAPCryptoTest (jedyny plik używający HAP_IP bez tego
+        nagłówka).
+      - HAPCryptoTest przechodzi (Debug, Release) z nowym
+        HAPOpenSSL.c - HMAC-SHA1 (RFC 2202), AES-CTR 128/256 (NIST
+        800-38A) i przyrostowy ChaCha20-Poly1305 są teraz sprawdzane.
+        Kontrola negatywna: zmiana bajtu wektora HMAC, AES-128,
+        AES-256 oraz tagu ChaCha20 (z wyłączonym testem
+        jednorazowym - sprawdza sam test przyrostowy) -> asercja,
+        kod 1 w każdym przypadku.
+      - PBKDF2 nadal bez testu jednostkowego (sprawdzony tylko testem
+        różnicowym z 3.1 krok 5).
   [~] P5  Ostrzeżenia nowego clang (np. -Wstrict-prototypes,
       -Wunused-but-set-variable): poprawić w źródłach, jeśli zmiana jest
       trywialna, w przeciwnym razie wyłączyć konkretne ostrzeżenie
@@ -771,11 +791,6 @@ istniejące projekty nadal budują się nową wersją NinjaGen.
     -Wshorten-64-to-32) zostają włączone; poprawki w źródłach:
     HAPPlatform.c w P5, HAPOpenSSL.c w P3 (3.2).
 
-  Otwarte:
-  - [ ] HAPCryptoTest: testy pod #if HAP_IP (HMAC-SHA1, AES-CTR,
-    przyrostowy ChaCha20-Poly1305) są martwe także w upstream
-    (3.1 krok 5). Opcje: (a) łata testu - naprawić makro
-    test_chacha20_poly1305_inc i dodać HAP_IP=1 dla testów (zmiana
-    pliku upstream Tests/HAPCryptoTest.c, wpis w CHANGES); (b) zostawić
-    jak upstream - HMAC/AES-CTR pokryte tylko jednorazowym testem
-    różnicowym i testem 4.3.
+  - [x] HAPCryptoTest: testy pod #if HAP_IP (HMAC-SHA1, AES-CTR,
+    przyrostowy ChaCha20-Poly1305) martwe także w upstream (3.1 krok
+    5) - DECYZJA (2026-12-05): opcja (a), łata testu P7 (3.2).

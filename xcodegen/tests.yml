@@ -25,15 +25,20 @@ settingGroups:
         - ${HAP_ROOT}/External/HTTP
         - ${HAP_ROOT}/External/JSON
     # Both configurations: asserts enabled (tests rely on HAPAssert).
+    # HAP_IP=1 is the default from HAP+Internal.h; HAPCryptoTest does not
+    # include that header and without it skips the HMAC-SHA1, AES-CTR
+    # and incremental ChaCha20-Poly1305 tests.
     configs:
       Debug:
         GCC_PREPROCESSOR_DEFINITIONS:
           - HAP_LOG_LEVEL=1
           - HAP_TESTING
+          - HAP_IP=1
       Release:
         GCC_PREPROCESSOR_DEFINITIONS:
           - HAP_LOG_LEVEL=1
           - HAP_TESTING
+          - HAP_IP=1
   hap-test-tool-settings:
     groups:
       - hap-test-settings

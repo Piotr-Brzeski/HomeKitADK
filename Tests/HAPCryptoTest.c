@@ -3,6 +3,9 @@
 // Licensed under the Apache License, Version 2.0 (the “License”);
 // you may not use this file except in compliance with the License.
 // See [CONTRIBUTORS.md] for the list of HomeKit ADK project authors.
+//
+// Modified in the xcodegen fork: test_chacha20_poly1305_inc fixed (did not
+// compile with HAP_IP). See CHANGES-xcodegen.md.
 
 #include "HAPPlatform.h"
 #include "HAPCrypto.h"
@@ -141,25 +144,31 @@ static const uint8_t chacha20_poly1305_ct[] = {
     }
 
 #define test_chacha20_poly1305_inc(key, nonce, pt, aad, tag, ct) \
-    HAP_chacha20_poly1305_ctx ctx; \
-    HAP_chacha20_poly1305_init(&ctx, nonce, sizeof nonce, key); \
-    HAP_chacha20_poly1305_update_enc_aad(&ctx, aad, 1, nonce, sizeof nonce, key); \
-    HAP_chacha20_poly1305_update_enc_aad(&ctx, aad + 1, sizeof aad - 1, nonce, sizeof nonce, key); \
-    for (size_t i = 0; i < pt_len; ++i) { \
-        HAP_chacha20_poly1305_update_enc(&ctx, c + i, pt + i, 1, nonce, sizeof nonce, key); \
-    } \
-    HAP_chacha20_poly1305_final_enc(&ctx, t); \
-    HAPAssert(!memcmp(c, ct, sizeof ct)); \
-    HAPAssert(!memcmp(t, tag, sizeof tag)); \
-    HAP_chacha20_poly1305_init(&ctx, nonce, sizeof nonce, key); \
-    HAP_chacha20_poly1305_update_dec_aad(&ctx, aad, sizeof aad, nonce, sizeof nonce, key); \
-    for (int i = 0; i < sizeof ct; ++i) { \
-        HAP_chacha20_poly1305_update_dec(&ctx, m + i, ct + i, 1, nonce, sizeof nonce, key); \
-    } \
-    ret = HAP_chacha20_poly1305_final_dec(&ctx, t); \
-    HAPAssert(!ret); \
-    HAPAssert(!memcmp(m, pt, sizeof ct)); \
-    HAPAssert(!memcmp(t, tag, sizeof tag)); \
+    { \
+        uint8_t t[CHACHA20_POLY1305_TAG_BYTES]; \
+        uint8_t c[300]; \
+        size_t pt_len = sizeof pt - 1; \
+        uint8_t m[300]; \
+        int ret; \
+        HAP_chacha20_poly1305_ctx ctx; \
+        HAP_chacha20_poly1305_init(&ctx, nonce, sizeof nonce, key); \
+        HAP_chacha20_poly1305_update_enc_aad(&ctx, aad, 1, nonce, sizeof nonce, key); \
+        HAP_chacha20_poly1305_update_enc_aad(&ctx, aad + 1, sizeof aad - 1, nonce, sizeof nonce, key); \
+        for (size_t i = 0; i < pt_len; ++i) { \
+            HAP_chacha20_poly1305_update_enc(&ctx, c + i, pt + i, 1, nonce, sizeof nonce, key); \
+        } \
+        HAP_chacha20_poly1305_final_enc(&ctx, t); \
+        HAPAssert(!memcmp(c, ct, sizeof ct)); \
+        HAPAssert(!memcmp(t, tag, sizeof tag)); \
+        HAP_chacha20_poly1305_init(&ctx, nonce, sizeof nonce, key); \
+        HAP_chacha20_poly1305_update_dec_aad(&ctx, aad, sizeof aad, nonce, sizeof nonce, key); \
+        for (size_t i = 0; i < sizeof ct; ++i) { \
+            HAP_chacha20_poly1305_update_dec(&ctx, m + i, ct + i, 1, nonce, sizeof nonce, key); \
+        } \
+        ret = HAP_chacha20_poly1305_final_dec(&ctx, t); \
+        HAPAssert(!ret); \
+        HAPAssert(!memcmp(m, pt, sizeof ct)); \
+        HAPAssert(!memcmp(t, tag, sizeof tag)); \
     }
 
 // https://github.com/wolfSSL/wolfssl/issues/18#issuecomment-83941582
