@@ -21,3 +21,20 @@ in its header referring to this file.
 - `PAL/POSIX/HAPPlatform.c` (P5) - `SystemInfo()` declared as
   `SystemInfo(void)`, required by clang `-Wstrict-prototypes` (enabled by
   default in Xcode projects).
+- `PAL/Crypto/OpenSSL/HAPOpenSSL.c` (P3) - port to the OpenSSL 3/4 API
+  without deprecated functions (builds with `OPENSSL_NO_DEPRECATED`):
+  - HMAC-SHA1: `HMAC_CTX` / `HMAC_*` replaced with `EVP_MAC` ("HMAC",
+    digest "SHA1").
+  - SRP: `SRP_get_default_gN("3072")` replaced with the same group built
+    from `BN_get_rfc3526_prime_3072` and g = 5 (RFC 5054, Appendix A),
+    initialized once with `pthread_once`; `SRP_Calc_server_key` replaced
+    with S = (A * v^u)^b mod N computed with `BN_mod_exp` / `BN_mod_mul`
+    (private exponent b with `BN_FLG_CONSTTIME`).
+  - `EVP_MD_CTX_create` / `EVP_MD_CTX_destroy` replaced with
+    `EVP_MD_CTX_new` / `EVP_MD_CTX_free`.
+  - `size_t` lengths passed to OpenSSL `int` parameters are checked with
+    `HAPPrecondition(n <= INT_MAX)` before the conversion (clang
+    `-Wshorten-64-to-32`, enabled by default in Xcode projects).
+  Results are bit-for-bit identical to the original code (HAPCryptoTest
+  and a one-off differential test of all `HAPCrypto.h` functions against
+  the original implementation).

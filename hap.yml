@@ -542,9 +542,6 @@ targets:
       groups:
         - hap-settings
       base:
-        # Temporary: HAPOpenSSL.c uses API deprecated in OpenSSL 3/4
-        # until patch P3. Set back to true (from hap-settings) after P3.
-        GCC_TREAT_WARNINGS_AS_ERRORS: false
         # Replaces (not extends) the list from hap-settings.
         HEADER_SEARCH_PATHS:
           - ${HAP_ROOT}/HAP

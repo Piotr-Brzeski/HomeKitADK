@@ -3,18 +3,31 @@
 // Licensed under the Apache License, Version 2.0 (the “License”);
 // you may not use this file except in compliance with the License.
 // See [CONTRIBUTORS.md] for the list of HomeKit ADK project authors.
+//
+// Modified in the xcodegen fork: port to the OpenSSL 3/4 API without
+// deprecated functions (HMAC, SRP). See CHANGES-xcodegen.md.
 
 #include "HAP+Internal.h"
 #include "HAPCrypto.h"
 
+#include <limits.h>
+#include <pthread.h>
+
+#include <openssl/bn.h>
+#include <openssl/core_names.h>
 #include <openssl/evp.h>
-#include <openssl/hmac.h>
 #include <openssl/kdf.h>
-#include <openssl/srp.h>
+#include <openssl/params.h>
 #include <openssl/rand.h>
 
+// OpenSSL takes int lengths in several calls, HAP passes size_t.
+static int Int_From_Size(size_t n) {
+    HAPPrecondition(n <= INT_MAX);
+    return (int) n;
+}
+
 static void hash_init(EVP_MD_CTX** ctx, const EVP_MD* type) {
-    *ctx = EVP_MD_CTX_create();
+    *ctx = EVP_MD_CTX_new();
     int ret = EVP_DigestInit_ex(*ctx, type, NULL);
     HAPAssert(ret == 1);
 }
@@ -27,7 +40,7 @@ static void hash_update(EVP_MD_CTX** ctx, const uint8_t* data, size_t size) {
 static void hash_final(EVP_MD_CTX** ctx, uint8_t* md) {
     int ret = EVP_DigestFinal_ex(*ctx, md, NULL);
     HAPAssert(ret == 1);
-    EVP_MD_CTX_destroy(*ctx);
+    EVP_MD_CTX_free(*ctx);
     *ctx = NULL;
 }
 
@@ -133,12 +146,30 @@ static void
     hash_final(&ctx, x);
 }
 
-static SRP_gN* Get_gN_3072() {
-    static SRP_gN* gN = NULL;
-    if (!gN) {
-        gN = SRP_get_default_gN("3072");
-    }
-    return gN;
+// SRP group: 3072-bit group from RFC 5054, Appendix A. Its prime is the
+// RFC 3526 MODP 3072 prime, the generator is 5. Replaces
+// SRP_get_default_gN("3072") (deprecated since OpenSSL 3.0).
+typedef struct {
+    BIGNUM* N;
+    BIGNUM* g;
+} SRP_Group;
+
+static SRP_Group gN_3072;
+static pthread_once_t gN_3072_once = PTHREAD_ONCE_INIT;
+
+static void Init_gN_3072(void) {
+    gN_3072.N = BN_get_rfc3526_prime_3072(NULL);
+    HAPAssert(gN_3072.N);
+    gN_3072.g = BN_new();
+    HAPAssert(gN_3072.g);
+    int ret = BN_set_word(gN_3072.g, 5);
+    HAPAssert(ret == 1);
+}
+
+static const SRP_Group* Get_gN_3072(void) {
+    int ret = pthread_once(&gN_3072_once, Init_gN_3072);
+    HAPAssert(ret == 0);
+    return &gN_3072;
 }
 
 #define WITH_BN(name, init, X) WITH(BIGNUM, name, init, BN_clear_free, X)
@@ -155,7 +186,7 @@ void HAP_srp_verifier(
     WITH_BN(x, BN_bin2bn(h, sizeof h, NULL), {
         BN_set_flags(x, BN_FLG_CONSTTIME);
         WITH_BN(verifier, BN_new(), {
-            SRP_gN* gN = Get_gN_3072();
+            const SRP_Group* gN = Get_gN_3072();
             WITH_CTX(BN_CTX, BN_CTX_new(), {
                 int ret = BN_mod_exp(verifier, gN->g, x, gN->N, ctx);
                 HAPAssert(!!ret);
@@ -166,7 +197,7 @@ void HAP_srp_verifier(
     });
 }
 
-static BIGNUM* Calc_k(SRP_gN* gN) {
+static BIGNUM* Calc_k(const SRP_Group* gN) {
     uint8_t N[SRP_PRIME_BYTES];
     int ret = BN_bn2binpad(gN->N, N, sizeof N);
     HAPAssert(ret == sizeof N);
@@ -183,7 +214,7 @@ static BIGNUM* Calc_k(SRP_gN* gN) {
 }
 
 static BIGNUM* Calc_B(BIGNUM* b, BIGNUM* v) {
-    SRP_gN* gN = Get_gN_3072();
+    const SRP_Group* gN = Get_gN_3072();
     BIGNUM* B = BN_new();
     WITH_CTX(BN_CTX, BN_CTX_new(), {
         WITH_BN(gb, BN_new(), {
@@ -228,6 +259,25 @@ void HAP_srp_scrambling_parameter(
     hash_final(&ctx, u);
 }
 
+// S = (A * v^u)^b mod N (RFC 5054, section 2.6). Replaces
+// SRP_Calc_server_key (deprecated since OpenSSL 3.0).
+static BIGNUM* Calc_S(const BIGNUM* A, const BIGNUM* v, const BIGNUM* u, BIGNUM* b, const BIGNUM* N) {
+    BIGNUM* S = BN_new();
+    HAPAssert(S);
+    WITH_CTX(BN_CTX, BN_CTX_new(), {
+        WITH_BN(tmp, BN_new(), {
+            int ret = BN_mod_exp(tmp, v, u, N, ctx);
+            HAPAssert(ret == 1);
+            ret = BN_mod_mul(tmp, A, tmp, N, ctx);
+            HAPAssert(ret == 1);
+            BN_set_flags(b, BN_FLG_CONSTTIME);
+            ret = BN_mod_exp(S, tmp, b, N, ctx);
+            HAPAssert(ret == 1);
+        });
+    });
+    return S;
+}
+
 int HAP_srp_premaster_secret(
         uint8_t s[SRP_PREMASTER_SECRET_BYTES],
         const uint8_t pub_a[SRP_PUBLIC_KEY_BYTES],
@@ -252,7 +302,7 @@ int HAP_srp_premaster_secret(
         WITH_BN(b, BN_bin2bn(priv_b, SRP_SECRET_KEY_BYTES, NULL), {
             WITH_BN(u_, BN_bin2bn(u, SRP_SCRAMBLING_PARAMETER_BYTES, NULL), {
                 WITH_BN(v_, BN_bin2bn(v, SRP_VERIFIER_BYTES, NULL), {
-                    WITH_BN(s_, SRP_Calc_server_key(A, v_, u_, b, Get_gN_3072()->N), {
+                    WITH_BN(s_, Calc_S(A, v_, u_, b, Get_gN_3072()->N), {
                         int ret = BN_bn2binpad(s_, s, SRP_PREMASTER_SECRET_BYTES);
                         HAPAssert(ret == SRP_PREMASTER_SECRET_BYTES);
                     });
@@ -291,7 +341,7 @@ void HAP_srp_proof_m1(
         const uint8_t pub_a[SRP_PUBLIC_KEY_BYTES],
         const uint8_t pub_b[SRP_PUBLIC_KEY_BYTES],
         const uint8_t k[SRP_SESSION_KEY_BYTES]) {
-    SRP_gN* gN = Get_gN_3072();
+    const SRP_Group* gN = Get_gN_3072();
     uint8_t N[SRP_PRIME_BYTES];
     int ret = BN_bn2binpad(gN->N, N, SRP_PRIME_BYTES);
     HAPAssert(ret == SRP_PRIME_BYTES);
@@ -359,16 +409,24 @@ void HAP_hmac_sha1_aad(
         size_t in_len,
         const uint8_t* aad,
         size_t aad_len) {
-    WITH_CTX(HMAC_CTX, HMAC_CTX_new(), {
-        int ret = HMAC_Init_ex(ctx, key, key_len, EVP_sha1(), NULL);
-        HAPAssert(ret == 1);
-        ret = HMAC_Update(ctx, in, in_len);
-        HAPAssert(ret == 1);
-        ret = HMAC_Update(ctx, aad, aad_len);
-        HAPAssert(ret == 1);
-        unsigned int r_len = HMAC_SHA1_BYTES;
-        ret = HMAC_Final(ctx, r, &r_len);
-        HAPAssert(ret == 1 && r_len == HMAC_SHA1_BYTES);
+    // Declared outside WITH: commas in the initializer would split the
+    // macro arguments.
+    OSSL_PARAM params[] = {
+        OSSL_PARAM_construct_utf8_string(OSSL_MAC_PARAM_DIGEST, (char*) "SHA1", 0),
+        OSSL_PARAM_construct_end(),
+    };
+    WITH(EVP_MAC, mac, EVP_MAC_fetch(NULL, "HMAC", NULL), EVP_MAC_free, {
+        WITH_CTX(EVP_MAC_CTX, EVP_MAC_CTX_new(mac), {
+            int ret = EVP_MAC_init(ctx, key, key_len, params);
+            HAPAssert(ret == 1);
+            ret = EVP_MAC_update(ctx, in, in_len);
+            HAPAssert(ret == 1);
+            ret = EVP_MAC_update(ctx, aad, aad_len);
+            HAPAssert(ret == 1);
+            size_t r_len = 0;
+            ret = EVP_MAC_final(ctx, r, &r_len, HMAC_SHA1_BYTES);
+            HAPAssert(ret == 1 && r_len == HMAC_SHA1_BYTES);
+        });
     });
 }
 
@@ -386,11 +444,11 @@ void HAP_hkdf_sha512(
         HAPAssert(ret == 1);
         ret = EVP_PKEY_CTX_set_hkdf_md(ctx, EVP_sha512());
         HAPAssert(ret == 1);
-        ret = EVP_PKEY_CTX_set1_hkdf_salt(ctx, salt, salt_len);
+        ret = EVP_PKEY_CTX_set1_hkdf_salt(ctx, salt, Int_From_Size(salt_len));
         HAPAssert(ret == 1);
-        ret = EVP_PKEY_CTX_set1_hkdf_key(ctx, key, key_len);
+        ret = EVP_PKEY_CTX_set1_hkdf_key(ctx, key, Int_From_Size(key_len));
         HAPAssert(ret == 1);
-        ret = EVP_PKEY_CTX_add1_hkdf_info(ctx, info, info_len);
+        ret = EVP_PKEY_CTX_add1_hkdf_info(ctx, info, Int_From_Size(info_len));
         HAPAssert(ret == 1);
         size_t out_len = r_len;
         ret = EVP_PKEY_derive(ctx, r, &out_len);
@@ -406,7 +464,14 @@ void HAP_pbkdf2_hmac_sha1(
         const uint8_t* salt,
         size_t salt_len,
         uint32_t count) {
-    PKCS5_PBKDF2_HMAC_SHA1((const char*) password, password_len, salt, salt_len, count, key_len, key);
+    PKCS5_PBKDF2_HMAC_SHA1(
+            (const char*) password,
+            Int_From_Size(password_len),
+            salt,
+            Int_From_Size(salt_len),
+            (int) count,
+            Int_From_Size(key_len),
+            key);
 }
 
 typedef struct {
@@ -461,7 +526,7 @@ void HAP_chacha20_poly1305_update_enc(
         HAPAssert(ret == 1);
         ret = EVP_CIPHER_CTX_ctrl(handle->ctx, EVP_CTRL_AEAD_SET_TAG, CHACHA20_POLY1305_TAG_BYTES, NULL);
         HAPAssert(ret == 1);
-        ret = EVP_CIPHER_CTX_ctrl(handle->ctx, EVP_CTRL_AEAD_SET_IVLEN, n_len, NULL);
+        ret = EVP_CIPHER_CTX_ctrl(handle->ctx, EVP_CTRL_AEAD_SET_IVLEN, Int_From_Size(n_len), NULL);
         HAPAssert(ret == 1);
         ret = EVP_EncryptInit_ex(handle->ctx, NULL, NULL, k, n);
         HAPAssert(ret == 1);
@@ -469,7 +534,7 @@ void HAP_chacha20_poly1305_update_enc(
     if (m_len > 0) {
         uint8_t* tmp;
         int c_len;
-        ret = EVP_EncryptUpdate(handle->ctx, use_temporary_if_overlapping(&tmp, m, c, m_len), &c_len, m, m_len);
+        ret = EVP_EncryptUpdate(handle->ctx, use_temporary_if_overlapping(&tmp, m, c, m_len), &c_len, m, Int_From_Size(m_len));
         copy_and_free_if_overlapping(&tmp, &c, m_len);
         HAPAssert(ret == 1 && (size_t) c_len == m_len);
     }
@@ -485,7 +550,7 @@ void HAP_chacha20_poly1305_update_enc_aad(
     HAP_chacha20_poly1305_update_enc(ctx, NULL, NULL, 0, n, n_len, k);
     EVP_CIPHER_CTX_Handle* handle = (EVP_CIPHER_CTX_Handle*) ctx;
     int a_out;
-    int ret = EVP_EncryptUpdate(handle->ctx, NULL, &a_out, a, a_len);
+    int ret = EVP_EncryptUpdate(handle->ctx, NULL, &a_out, a, Int_From_Size(a_len));
     HAPAssert(ret == 1 && (size_t) a_out == a_len);
 }
 
@@ -514,7 +579,7 @@ void HAP_chacha20_poly1305_update_dec(
         handle->ctx = EVP_CIPHER_CTX_new();
         int ret = EVP_DecryptInit_ex(handle->ctx, EVP_chacha20_poly1305(), 0, 0, 0);
         HAPAssert(ret == 1);
-        ret = EVP_CIPHER_CTX_ctrl(handle->ctx, EVP_CTRL_AEAD_SET_IVLEN, n_len, NULL);
+        ret = EVP_CIPHER_CTX_ctrl(handle->ctx, EVP_CTRL_AEAD_SET_IVLEN, Int_From_Size(n_len), NULL);
         HAPAssert(ret == 1);
         ret = EVP_DecryptInit_ex(handle->ctx, NULL, NULL, k, n);
         HAPAssert(ret == 1);
@@ -522,7 +587,7 @@ void HAP_chacha20_poly1305_update_dec(
     if (c_len > 0) {
         uint8_t* tmp;
         int m_len;
-        ret = EVP_DecryptUpdate(handle->ctx, use_temporary_if_overlapping(&tmp, c, m, c_len), &m_len, c, c_len);
+        ret = EVP_DecryptUpdate(handle->ctx, use_temporary_if_overlapping(&tmp, c, m, c_len), &m_len, c, Int_From_Size(c_len));
         copy_and_free_if_overlapping(&tmp, &m, c_len);
         HAPAssert(ret == 1);
     }
@@ -538,7 +603,7 @@ void HAP_chacha20_poly1305_update_dec_aad(
     HAP_chacha20_poly1305_update_dec(ctx, NULL, NULL, 0, n, n_len, k);
     EVP_CIPHER_CTX_Handle* handle = (EVP_CIPHER_CTX_Handle*) ctx;
     int a_out;
-    int ret = EVP_DecryptUpdate(handle->ctx, NULL, &a_out, a, a_len);
+    int ret = EVP_DecryptUpdate(handle->ctx, NULL, &a_out, a, Int_From_Size(a_len));
     HAPAssert(ret == 1 && (size_t) a_out == a_len);
 }
 
@@ -568,7 +633,7 @@ void HAP_aes_ctr_init(HAP_aes_ctr_ctx* ctx, const uint8_t* key, int size, const 
 void HAP_aes_ctr_encrypt(HAP_aes_ctr_ctx* ctx, uint8_t* ct, const uint8_t* pt, size_t pt_len) {
     EVP_CIPHER_CTX_Handle* handle = (EVP_CIPHER_CTX_Handle*) ctx;
     int ct_len;
-    int ret = EVP_EncryptUpdate(handle->ctx, ct, &ct_len, pt, pt_len);
+    int ret = EVP_EncryptUpdate(handle->ctx, ct, &ct_len, pt, Int_From_Size(pt_len));
     HAPAssert(ret == 1 && (size_t) ct_len == pt_len);
 }
 
