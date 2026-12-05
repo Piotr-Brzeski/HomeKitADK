@@ -6,7 +6,9 @@
 # Run once from the repository root; the output is pasted into the yml
 # files and committed (the ADK sources do not change).
 #
-# Usage: xcodegen/list_sources.sh [-x FILE]... PATH...
+# Usage: xcodegen/list_sources.sh [-p PREFIX] [-x FILE]... PATH...
+#   -p PREFIX prepend PREFIX to every printed path (not to the group),
+#             e.g. "../" for yml files in xcodegen/
 #   -x FILE   skip FILE (path relative to the repository root)
 #   PATH      directory or single file, relative to the repository root
 #
@@ -17,15 +19,21 @@
 
 set -eu
 
+prefix=""
+if [ $# -ge 2 ] && [ "$1" = "-p" ]; then
+	prefix=$2
+	shift 2
+fi
+
 excluded=""
-while [ $# -gt 0 ] && [ "$1" = "-x" ]; do
+while [ $# -ge 2 ] && [ "$1" = "-x" ]; do
 	excluded="$excluded
 $2"
 	shift 2
 done
 
 if [ $# -eq 0 ]; then
-	echo "usage: $0 [-x FILE]... PATH..." >&2
+	echo "usage: $0 [-p PREFIX] [-x FILE]... PATH..." >&2
 	exit 1
 fi
 
@@ -34,7 +42,7 @@ print_entry() {
 	if printf '%s\n' "$excluded" | grep -qxF "$file"; then
 		return
 	fi
-	echo "      - path: $file"
+	echo "      - path: $prefix$file"
 	echo "        group: $(dirname "$file")"
 	case $file in
 		*.h) echo "        buildPhase: none" ;;

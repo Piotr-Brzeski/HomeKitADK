@@ -17,7 +17,7 @@ OpenSSL 4.1.1; kompilacja -fsyntax-only -std=gnu11 -Wall -Wextra).
 
 STAN: etap 0 zrobiony (commit 0d498f9 "XcodeGen build skeleton").
 Decyzje z sekcji 8 podjęte (2026-12-05).
-Następny krok: etap 1 (3.1), krok 4 (kroki 1-3 zrobione).
+Następny krok: etap 1 (3.1), krok 5 - łata P3 (kroki 1-4 zrobione).
 
 
 ---------------------------------------------------------------------------
@@ -171,9 +171,8 @@ Repozytorium: github.com/apple/HomeKitADK, ostatni commit fb201f9
       provision.sh                provisioning KV store (macOS/Linux)
       list_sources.sh             jednorazowy generator list plików do
                                   yml (wynik commitowany)
-      run_tests.sh                buduje i uruchamia testy (4.2) -
-                                  brakowało na tej liście; jeszcze
-                                  nie utworzony
+      run_tests.sh                buduje i uruchamia testy (4.2);
+                                  utworzony w 3.1 krok 4
     CHANGES-xcodegen.md
     README-xcodegen.md            build, użycie jako submoduł,
                                   provisioning, ograniczenia
@@ -368,11 +367,34 @@ Kryterium wyjścia: fork, gałąź xcodegen, pusty szkielet plików.
          i hap-pal-posix (17) budują się z -Werror w Debug i Release,
          zero ostrzeżeń kompilatora. Działanie P1 w praktyce sprawdzi
          HAPCryptoTest (krok 4) i Lightbulb (4.3).
-  [ ] 4) Bramka dla P3 (przeniesione z 4.2, DECYZJA 2026-12-05):
+  [x] 4) Bramka dla P3 (przeniesione z 4.2, DECYZJA 2026-12-05):
          w xcodegen/tests.yml targety hap-core-mock, hap-pal-mock
          i HAPCryptoTest; uruchomić HAPCryptoTest na STARYM API
          OpenSSL (przebieg bazowy, hap-crypto-openssl jeszcze bez
          -Werror - patrz 2.4).
+         ZROBIONE (2026-12-05):
+         - tests.yml: settingGroups hap-test-settings (groups:
+           hap-settings; PAL/Mock zamiast PAL/POSIX; Debug i Release:
+           HAP_LOG_LEVEL=1 + HAP_TESTING, BEZ HAP_DISABLE_ASSERTS -
+           testy opierają się na HAPAssert) i hap-test-tool-settings
+           (+ openssl@4/lib, -lcrypto). hap-pal-mock bez
+           HAPPlatformSystemCommand.c/.h.
+         - list_sources.sh: opcja -p PREFIX (ścieżki "../" dla yml
+           w xcodegen/; group bez prefiksu).
+         - hap-crypto-openssl z hap.yml używany bez zmian (HAPOpenSSL.c
+           nie zależy od nagłówków PAL platformy ani od HAP_TESTING).
+         - -Wstrict-prototypes: 19 plików Tests/*.c ma "int main()"
+           (21 wystąpień) - CLANG_WARN_STRICT_PROTOTYPES: false tylko
+           w targetach tool testów (bez łatania źródeł upstream);
+           hap-core-mock i hap-pal-mock mają ostrzeżenie włączone
+           i budują się z -Werror bez ostrzeżeń.
+         - PRZEBIEG BAZOWY: HAPCryptoTest przechodzi w Debug i Release
+           (kod 0, libcrypto.4.dylib z openssl@4). Kontrola negatywna:
+           zmiana jednego bajtu srp_S -> asercja w test_srp (linia
+           499), kod 1 - test faktycznie wykrywa błędy.
+         - xcodegen/run_tests.sh: xcodegen generate, build i uruchomienie
+           testów z listy TESTS dla Debug i Release (lub podanych
+           konfiguracji); kod != 0 przy pierwszym błędzie.
   [ ] 5) Łata P3 (osobny commit + wpis w CHANGES-xcodegen.md
          + komentarz w nagłówku pliku); HAPCryptoTest ponownie -
          musi przejść jak w przebiegu bazowym; potem
@@ -530,6 +552,11 @@ HAPCryptoTest przechodzi po łacie P3.
     pominąć). PAL/Mock/HAPPlatformStartup.S jest pusty - pominąć.
   - Rdzeń z nagłówkami PAL/Mock + HAP_TESTING i PAL/Mock/*.c
     kompilują się bez ostrzeżeń.
+  - (2026-12-05, 3.1 krok 4) Poza -Wstrict-prototypes (wyłączone
+    w targetach tool testów) jedyne ostrzeżenie w Tests/*.c:
+    HAPBase+FloatTests.c:109 -Wmacro-redefined (#define NAN, już
+    zdefiniowane w nagłówku clang) - do rozstrzygnięcia przy
+    dodawaniu tego testu.
 
 4.3. Test funkcjonalny z iPhone'em (Lightbulb)
   [ ] provision.sh -> kod i QR.
