@@ -3,6 +3,9 @@
 // Licensed under the Apache License, Version 2.0 (the “License”);
 // you may not use this file except in compliance with the License.
 // See [CONTRIBUTORS.md] for the list of HomeKit ADK project authors.
+//
+// Modified in the xcodegen fork: documentation comments fixed for clang
+// -Wdocumentation in C++. See CHANGES-xcodegen.md.
 
 #ifndef HAP_H
 #define HAP_H
@@ -1014,7 +1017,7 @@ struct HAPBoolCharacteristic {
          *
          * @param      server               Accessory server.
          * @param      request              Request.
-         * @param      val                  Value.
+         * @param      value                Value.
          * @param      context              The context parameter given to the HAPAccessoryServerCreate function.
          *
          * @return kHAPError_None           If successful.
@@ -1306,7 +1309,7 @@ struct HAPUInt8Characteristic {
          *
          * @param      server               Accessory server.
          * @param      request              Request.
-         * @param      val                  Value.
+         * @param      value                Value.
          * @param      context              The context parameter given to the HAPAccessoryServerCreate function.
          *
          * @return kHAPError_None           If successful.
@@ -1567,7 +1570,7 @@ struct HAPUInt16Characteristic {
          *
          * @param      server               Accessory server.
          * @param      request              Request.
-         * @param      val                  Value.
+         * @param      value                Value.
          * @param      context              The context parameter given to the HAPAccessoryServerCreate function.
          *
          * @return kHAPError_None           If successful.
@@ -1828,7 +1831,7 @@ struct HAPUInt32Characteristic {
          *
          * @param      server               Accessory server.
          * @param      request              Request.
-         * @param      val                  Value.
+         * @param      value                Value.
          * @param      context              The context parameter given to the HAPAccessoryServerCreate function.
          *
          * @return kHAPError_None           If successful.
@@ -2089,7 +2092,7 @@ struct HAPUInt64Characteristic {
          *
          * @param      server               Accessory server.
          * @param      request              Request.
-         * @param      val                  Value.
+         * @param      value                Value.
          * @param      context              The context parameter given to the HAPAccessoryServerCreate function.
          *
          * @return kHAPError_None           If successful.
@@ -2350,7 +2353,7 @@ struct HAPIntCharacteristic {
          *
          * @param      server               Accessory server.
          * @param      request              Request.
-         * @param      val                  Value.
+         * @param      value                Value.
          * @param      context              The context parameter given to the HAPAccessoryServerCreate function.
          *
          * @return kHAPError_None           If successful.
@@ -2611,7 +2614,7 @@ struct HAPFloatCharacteristic {
          *
          * @param      server               Accessory server.
          * @param      request              Request.
-         * @param      val                  Value.
+         * @param      value                Value.
          * @param      context              The context parameter given to the HAPAccessoryServerCreate function.
          *
          * @return kHAPError_None           If successful.

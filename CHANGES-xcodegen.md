@@ -45,3 +45,7 @@ in its header referring to this file.
   `HAP+Internal.h` and `HAP_IP` was undefined. The macro is now a
   self-contained block (loop index `size_t` for `-Wsign-compare`) and
   the test targets define `HAP_IP=1` (`xcodegen/tests.yml`).
+- `HAP/HAP.h` (P6) - documentation comments of the seven characteristic
+  `handleWrite` callbacks name the parameter `value` instead of `val`
+  (clang `-Wdocumentation`, enabled by default in Xcode projects, reports
+  the mismatch when the header is compiled as C++). Comments only.
