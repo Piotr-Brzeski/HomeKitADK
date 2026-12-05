@@ -20,3 +20,8 @@ export/
 # Documentation related
 Documentation/_api_docs/
 Documentation/api_docs/
+
+# XcodeGen / NinjaGen
+*.xcodeproj
+build.ninja
+Release/

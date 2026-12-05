@@ -1,0 +1,18 @@
+name: HomeKitADK
+
+# Standalone project for developing and testing the HAP library.
+# Consumers include only hap.yml (see README-xcodegen.md).
+
+options:
+  usesTabs: true
+  tabWidth: 2
+  indentWidth: 2
+
+settings:
+  base:
+    HAP_ROOT: ${SRCROOT}
+
+include:
+  - hap.yml
+  - xcodegen/examples.yml
+  - xcodegen/tests.yml

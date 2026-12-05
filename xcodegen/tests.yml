@@ -1,0 +1,3 @@
+# Test targets: hap-core-mock, hap-pal-mock and one tool per test.
+
+targets: {}

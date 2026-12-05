@@ -1,0 +1,5 @@
+# HAP library targets (hap-core, hap-pal-posix, hap-crypto-openssl).
+# This is the only file included by consumer projects.
+# Requires the HAP_ROOT setting to point at the root of this repository.
+
+targets: {}
