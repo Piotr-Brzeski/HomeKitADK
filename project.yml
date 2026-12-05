@@ -11,6 +11,7 @@ options:
 settings:
   base:
     HAP_ROOT: ${SRCROOT}
+    MACOSX_DEPLOYMENT_TARGET: 27.0
 
 include:
   - hap.yml

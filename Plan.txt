@@ -329,8 +329,14 @@ Kryterium wyjścia: fork, gałąź xcodegen, pusty szkielet plików.
 ---------------------------------------------------------------------------
 
 3.1. Kolejność
-  [ ] 1) project.yml + hap.yml z trzema targetami; xcodegen generate.
+  [x] 1) project.yml + hap.yml z trzema targetami; xcodegen generate.
          (list_sources.sh - wygenerować listy plików)
+         ZROBIONE (2026-12-05): list_sources.sh drukuje wpisy sources
+         (argumenty wywołań w nagłówku hap.yml); wspólne ustawienia
+         w settingGroups "hap-settings"; MACOSX_DEPLOYMENT_TARGET 27.0
+         w project.yml i hap.yml; USE_HEADERMAP: false (dwa pliki
+         HAPPlatformMFiHWAuth+Init.h w projekcie). Ustawienia
+         sprawdzone przez xcodebuild -showBuildSettings.
   [ ] 2) Pierwszy build: zebrać listę błędów i ostrzeżeń.
          WALIDACJA: oczekiwane wyłącznie błędy P1 i deprecated z P3
          (patrz 0.3, 0.4, 2.4).
