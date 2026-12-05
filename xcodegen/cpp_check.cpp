@@ -28,6 +28,8 @@
 #include <string>
 #include <system_error>
 
+#include <unistd.h> // mkdtemp
+
 namespace {
 
 bool lightBulbOn = false;

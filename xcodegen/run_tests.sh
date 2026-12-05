@@ -1,5 +1,6 @@
 #!/bin/sh
 # Generates the project, builds the test targets from xcodegen/tests.yml
+# and the check tools from xcodegen/examples.yml (no network activity)
 # and runs them. Exits with a non-zero code on the first failure.
 #
 # Usage: xcodegen/run_tests.sh [CONFIGURATION...]
@@ -28,6 +29,8 @@ HAPTLVTest
 HAPUTF8Test
 HAPUUIDTest
 util_base64_test
+hap-cpp-check
+hap-runloop-thread-check
 "
 
 configurations=${*:-Debug Release}

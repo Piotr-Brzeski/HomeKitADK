@@ -18,8 +18,9 @@ OpenSSL 4.1.1; kompilacja -fsyntax-only -std=gnu11 -Wall -Wextra).
 STAN: etap 0 zrobiony (commit 0d498f9 "XcodeGen build skeleton").
 Decyzje z sekcji 8 podjęte (2026-12-05).
 Etap 1 zakończony (kryterium wyjścia spełnione 2026-12-05).
-Etap 2: 4.1 i 4.2 zrobione (2026-12-05). Następny krok: 4.3 - test
-z iPhone'em (ręczny, użytkownik), potem 4.4.
+Etap 2: 4.1, 4.2 i część automatyczna 4.4 zrobione (2026-12-05).
+Następny krok: testy ręczne z iPhone'em - 4.3 (Lightbulb) i 4.4
+(LightbulbThreads, z TSan) - użytkownik.
 
 
 ---------------------------------------------------------------------------
@@ -170,6 +171,8 @@ Repozytorium: github.com/apple/HomeKitADK, ostatni commit fb201f9
                                   hap-cpp-check
       tests.yml                   targety testów (patrz 4.2)
       cpp_check.cpp               test zgodności nagłówków z C++
+      runloop_thread_check.cpp    test wielowątkowości run loop (4.4)
+      lightbulb_threads.cpp       przykład wielowątkowy (4.4)
       provision.sh                provisioning KV store (macOS/Linux)
       list_sources.sh             jednorazowy generator list plików do
                                   yml (wynik commitowany)
@@ -706,6 +709,49 @@ HAPCryptoTest przechodzi po łacie P3.
     HAPPlatformRunLoopScheduleCallback, callback w wątku run loop
     zmienia stan i woła HAPAccessoryServerRaiseEvent; sprawdzić
     eventy w aplikacji Dom i brak wyścigów (Thread Sanitizer).
+
+  Ustalenia z kodu (PAL/POSIX/HAPPlatformRunLoop.c), do README (5.1):
+  - Kontekst callbacku jest kopiowany przez self-pipe, max 255 B.
+  - Pełny potok (zapis nieblokujący): ScheduleCallback zwraca
+    kHAPError_Unknown i callback PRZEPADA - wołający musi ponowić
+    (w teście 4 wątki x 2000 callbacków: 0-3 ponowień, z TSan ok. 80).
+  - HAPPlatformRunLoopStop NIE jest bezpieczne wątkowo (zwykły zapis
+    stanu) - wołać tylko z wątku run loop (np. z callbacku).
+
+  [x] ZROBIONE (2026-12-05), część automatyczna:
+  - hap-runloop-thread-check (examples.yml, runloop_thread_check.cpp,
+    C++23): 4 wątki po 2000 callbacków z kontekstem (wątek, numer,
+    wskaźnik do danych zapisanych przed zaplanowaniem); sprawdza
+    wykonanie każdego callbacku raz, w wątku run loop, kolejność
+    w obrębie wątku, kopiowanie kontekstu i widoczność danych; timer
+    60 s jako zabezpieczenie (z przerwaniem ponowień). Bez sieci.
+    Dodany do run_tests.sh (razem z hap-cpp-check): OK w Debug
+    i Release.
+  - Thread Sanitizer: build
+      xcodebuild -project HomeKitADK.xcodeproj -configuration Debug
+        -target hap-runloop-thread-check -target LightbulbThreads
+        ENABLE_THREAD_SANITIZER=YES SYMROOT=build/TSan OBJROOT=build/TSan
+    instrumentuje też biblioteki (__tsan_ w libhap-core/-pal-posix).
+    hap-runloop-thread-check pod TSan: 3 przebiegi, OK, 0 ostrzeżeń.
+    Kontrola negatywna: callback czyta zmienną, którą wątek zapisuje
+    100 ms po zaplanowaniu bez synchronizacji -> TSan zgłasza data
+    race (TSan działa przez run loop). Słabsza kontrola (zapis danych
+    PO ScheduleCallback w teście 4 x 2000) - NIE wykryta; prawdopodobnie
+    kolejne zapisy do potoku tego samego wątku porządkują wcześniejsze
+    dane, a wyścig dotyczy tylko ostatniego elementu - nie zbadane
+    do końca.
+  - LightbulbThreads (examples.yml): Applications/Main.c
+    + Lightbulb/DB.c (upstream, C) + lightbulb_threads.cpp (C++23,
+    zamiast App.c): std::jthread co 1 s planuje callback (kontekst
+    przez wartość), callback w wątku run loop przełącza On i woła
+    HAPAccessoryServerRaiseEvent (tylko gdy serwer Running); stan
+    niezapisywany w KV store. -pedantic tylko dla C++
+    (OTHER_CPLUSPLUSFLAGS), C jak Lightbulb. Buduje się (Debug,
+    Release, TSan). Nie uruchamiany - wymaga iPhone'a (jak 4.3).
+  [ ] Test ręczny: LightbulbThreads (build TSan) sparowany z Dom -
+      światło przełącza się co 1 s w aplikacji, brak raportów TSan
+      po kilku minutach (także przy jednoczesnym przełączaniu
+      z iPhone'a).
 
 Kryterium wyjścia: wszystkie testy z 4.2 przechodzą, scenariusze 4.3
 zaliczone, TSan bez błędów w 4.4.
