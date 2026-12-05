@@ -21,6 +21,9 @@ Etap 1 zakończony (kryterium wyjścia spełnione 2026-12-05).
 Etap 2: 4.1, 4.2 i część automatyczna 4.4 zrobione (2026-12-05).
 Następny krok: testy ręczne z iPhone'em - 4.3 (Lightbulb) i 4.4
 (LightbulbThreads, z TSan) - użytkownik.
+4.3 w toku: pierwsze parowanie z iPhone'em wykryło błąd ChaCha20-Poly1305
+z OpenSSL 3/4 - łata P8 (3.2) wprowadzona 2026-12-05; po niej parowanie
+kodem działa.
 
 
 ---------------------------------------------------------------------------
@@ -426,6 +429,11 @@ Kryterium wyjścia: fork, gałąź xcodegen, pusty szkielet plików.
            X25519, pełny przebieg SRP, w tym A z zerami wiodącymi
            i A = 0) dla wielu długości danych; stary HAPOpenSSL.c
            (HEAD) vs nowy (Debug i Release): 1742 wyniki identyczne.
+         KOREKTA (2026-12-05, 4.3): test różnicowy porównywał stary
+         i nowy kod na TYM SAMYM OpenSSL 4, więc nie wykrył błędu
+         wspólnego dla obu: ChaCha20-Poly1305 z 64-bitowym nonce HAP
+         (OpenSSL 3+ przyjmuje tylko 96 bitów). Wykryte dopiero przy
+         parowaniu z iPhone'em - łata P8.
   [x] 6) Target hap-cpp-check (xcodegen/examples.yml, cpp_check.cpp).
          ZROBIONE (2026-12-05):
          - examples.yml: hap-cpp-check (tool), grupa hap-settings
@@ -522,6 +530,34 @@ Kryterium wyjścia: fork, gałąź xcodegen, pusty szkielet plików.
         kod 1 w każdym przypadku.
       - PBKDF2 nadal bez testu jednostkowego (sprawdzony tylko testem
         różnicowym z 3.1 krok 5).
+  [x] P8  PAL/Crypto/OpenSSL/HAPOpenSSL.c - ChaCha20-Poly1305 z 64-bitowym
+      nonce (wykryte w 4.3, 2026-12-05).
+      OBJAW: parowanie z iPhone'em (QR) - Pair Setup M1-M4 (SRP) OK,
+      w M5 asercja HAP_chacha20_poly1305_update_dec @ HAPOpenSSL.c:583
+      (EVP_CTRL_AEAD_SET_IVLEN), proces kończy się; Dom: "Failed to add
+      accessory".
+      PRZYCZYNA: HAP używa nonce 8 B ("PS-Msg05", Pair Verify, liczniki
+      sesji). OpenSSL 4.1.1 dla ChaCha20-Poly1305 przyjmuje WYŁĄCZNIE
+      IV 12 B (sprawdzone dla długości 1-16: "invalid iv length");
+      OpenSSL 1.1 przyjmował krótsze i dopełniał zerami z lewej. Kod
+      z upstream (nie regresja P3) - stary HAPOpenSSL.c z OpenSSL 4
+      zawodzi tak samo. HAPCryptoTest miał tylko wektor z nonce 12 B.
+      ZROBIONE (2026-12-05):
+      - pad_nonce(): nonce < 12 B dopełniany zerami z lewej (jak
+        OpenSSL 1.1 i PAL/Crypto/MbedTLS/HAPMbedTLS.c:542-545; to
+        konstrukcja RFC 8439 z zerowym 32-bitowym prefiksem);
+        HAPPrecondition(n_len <= 12). Dotyczy update_enc i update_dec
+        (funkcje jednorazowe z PAL/HAPBase+Crypto.c używają ich).
+      - HAPCryptoTest: wektor RFC 8439 A.5 (nonce 00000000 01..08,
+        wygenerowany skryptem z tekstu RFC) - z nonce 12 B (sprawdza
+        sam wektor) i 8 B, jednorazowo i przyrostowo (HAP_IP).
+      - run_tests.sh: wszystko OK (Debug, Release), bez ostrzeżeń.
+      - Kontrola negatywna: (1) nowy test + stary HAPOpenSSL.c (HEAD)
+        -> asercja w update_enc (SET_IVLEN), kod 1; (2) zmiana bajtu
+        szyfrogramu wektora -> asercja, kod 1.
+      - Wpis w CHANGES-xcodegen.md, komentarze w nagłówkach plików.
+      - Ponowne parowanie z iPhone'em (4.3, kodem): Pair Setup M1-M6
+        OK, Pair Verify OK - łata potwierdzona.
   [~] P5  Ostrzeżenia nowego clang (np. -Wstrict-prototypes,
       -Wunused-but-set-variable): poprawić w źródłach, jeśli zmiana jest
       trywialna, w przeciwnym razie wyłączyć konkretne ostrzeżenie
@@ -689,13 +725,26 @@ HAPCryptoTest przechodzi po łacie P3.
     dodawaniu tego testu.
 
 4.3. Test funkcjonalny z iPhone'em (Lightbulb)
-  [ ] provision.sh -> kod i QR.
-  [ ] Uruchomienie: ogłoszenie _hap._tcp widoczne
-      (dns-sd -B _hap._tcp).
+  [x] provision.sh -> kod i QR.
+      (2026-12-05: payload X-HM:// rozkodowany niezależnie - kategoria,
+      flaga IP, kod i setup ID zgodne; sh w Bonjour przeliczone -
+      zgodne. Uwaga: pliki 40.* z provision.sh mają 0644, pliki ADK
+      (90.*) 0400 - do rozważenia umask w skrypcie.)
+  [x] Uruchomienie: ogłoszenie _hap._tcp widoczne
+      (dns-sd -B _hap._tcp). (2026-12-05: sf=1, ci=5, c#=1.)
   [ ] Zgoda zapory macOS na połączenia przychodzące.
-  [ ] Parowanie kodem i przez QR w aplikacji Dom.
-  [ ] Włączanie/wyłączanie, odczyt stanu, event widoczny na drugim
+  [~] Parowanie kodem i przez QR w aplikacji Dom.
+      (2026-12-05: pierwsza próba przez QR - akcesorium znalezione,
+      SRP OK, błąd w M5 -> łata P8.)
+      [x] Kodem (2026-12-05, po P8): Pair Setup M1-M6, 3 x Pair Verify,
+          List Pairings + Add Pairing - w store A0.00 (admin) i A0.01;
+          sf=0; zero linii Error/Fault; nowe pliki store 0400.
+      [ ] Przez QR - po usunięciu z Dom (krok "Usunięcie...").
+  [~] Włączanie/wyłączanie, odczyt stanu, event widoczny na drugim
       urządzeniu (iPad / drugi iPhone / centrum domowe).
+      (2026-12-05: włączanie/wyłączanie z iPhone'a działa - 4 zapisy
+      On, odczyty OK, stan w 00.00. Do sprawdzenia: event na drugim
+      urządzeniu, odczyt po ponownym otwarciu Dom.)
   [ ] Restart procesu: parowanie zachowane, akcesorium odpowiada.
   [ ] Zerwanie połączenia (tryb samolotowy w trakcie) - proces nie
       ginie od SIGPIPE (weryfikacja P4).

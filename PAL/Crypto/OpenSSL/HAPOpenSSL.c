@@ -5,7 +5,8 @@
 // See [CONTRIBUTORS.md] for the list of HomeKit ADK project authors.
 //
 // Modified in the xcodegen fork: port to the OpenSSL 3/4 API without
-// deprecated functions (HMAC, SRP). See CHANGES-xcodegen.md.
+// deprecated functions (HMAC, SRP); ChaCha20-Poly1305 with 64-bit nonces
+// (padded to 96 bits). See CHANGES-xcodegen.md.
 
 #include "HAP+Internal.h"
 #include "HAPCrypto.h"
@@ -501,6 +502,23 @@ static void copy_and_free_if_overlapping(uint8_t** tmp, uint8_t** out, size_t n)
     }
 }
 
+// HAP uses 64-bit nonces (e.g. "PS-Msg05", session counters). OpenSSL 3+
+// accepts only 96-bit nonces for ChaCha20-Poly1305 (OpenSSL 1.1 accepted
+// shorter ones and padded them internally). Shorter nonces are padded with
+// leading zeros: the RFC 8439 construction with a zero 32-bit prefix, as in
+// OpenSSL 1.1 and the MbedTLS backend.
+static void pad_nonce(
+        uint8_t nonce[CHACHA20_POLY1305_NONCE_BYTES_MAX],
+        const uint8_t* n,
+        size_t n_len) {
+    HAPPrecondition(n_len <= CHACHA20_POLY1305_NONCE_BYTES_MAX);
+    memset(nonce, 0, CHACHA20_POLY1305_NONCE_BYTES_MAX);
+    if (n_len > 0) {
+        HAPPrecondition(n);
+        memcpy(&nonce[CHACHA20_POLY1305_NONCE_BYTES_MAX - n_len], n, n_len);
+    }
+}
+
 void HAP_chacha20_poly1305_init(
         HAP_chacha20_poly1305_ctx* ctx,
         const uint8_t* n HAP_UNUSED,
@@ -526,9 +544,11 @@ void HAP_chacha20_poly1305_update_enc(
         HAPAssert(ret == 1);
         ret = EVP_CIPHER_CTX_ctrl(handle->ctx, EVP_CTRL_AEAD_SET_TAG, CHACHA20_POLY1305_TAG_BYTES, NULL);
         HAPAssert(ret == 1);
-        ret = EVP_CIPHER_CTX_ctrl(handle->ctx, EVP_CTRL_AEAD_SET_IVLEN, Int_From_Size(n_len), NULL);
+        uint8_t nonce[CHACHA20_POLY1305_NONCE_BYTES_MAX];
+        pad_nonce(nonce, n, n_len);
+        ret = EVP_CIPHER_CTX_ctrl(handle->ctx, EVP_CTRL_AEAD_SET_IVLEN, (int) sizeof nonce, NULL);
         HAPAssert(ret == 1);
-        ret = EVP_EncryptInit_ex(handle->ctx, NULL, NULL, k, n);
+        ret = EVP_EncryptInit_ex(handle->ctx, NULL, NULL, k, nonce);
         HAPAssert(ret == 1);
     }
     if (m_len > 0) {
@@ -579,9 +599,11 @@ void HAP_chacha20_poly1305_update_dec(
         handle->ctx = EVP_CIPHER_CTX_new();
         int ret = EVP_DecryptInit_ex(handle->ctx, EVP_chacha20_poly1305(), 0, 0, 0);
         HAPAssert(ret == 1);
-        ret = EVP_CIPHER_CTX_ctrl(handle->ctx, EVP_CTRL_AEAD_SET_IVLEN, Int_From_Size(n_len), NULL);
+        uint8_t nonce[CHACHA20_POLY1305_NONCE_BYTES_MAX];
+        pad_nonce(nonce, n, n_len);
+        ret = EVP_CIPHER_CTX_ctrl(handle->ctx, EVP_CTRL_AEAD_SET_IVLEN, (int) sizeof nonce, NULL);
         HAPAssert(ret == 1);
-        ret = EVP_DecryptInit_ex(handle->ctx, NULL, NULL, k, n);
+        ret = EVP_DecryptInit_ex(handle->ctx, NULL, NULL, k, nonce);
         HAPAssert(ret == 1);
     }
     if (c_len > 0) {

@@ -38,6 +38,20 @@ in its header referring to this file.
   Results are bit-for-bit identical to the original code (HAPCryptoTest
   and a one-off differential test of all `HAPCrypto.h` functions against
   the original implementation).
+- `PAL/Crypto/OpenSSL/HAPOpenSSL.c` (P8) - ChaCha20-Poly1305 with the
+  64-bit nonces used by HAP (Pair Setup `"PS-Msg05"`, Pair Verify, session
+  counters). OpenSSL 3 and later accept only 96-bit nonces for this cipher
+  (`EVP_CTRL_AEAD_SET_IVLEN` fails for any other length; OpenSSL 1.1
+  padded shorter nonces internally), so pairing with an iPhone failed with
+  an assertion at Pair Setup M5. Nonces shorter than 96 bits are now
+  padded with leading zeros, as OpenSSL 1.1 and the MbedTLS backend
+  (`PAL/Crypto/MbedTLS/HAPMbedTLS.c`) do; longer nonces are rejected
+  with `HAPPrecondition`. The original code fails the same way with
+  OpenSSL 3/4, so the P3 differential test (old and new code on the same
+  OpenSSL) and HAPCryptoTest (96-bit nonces only) did not detect it.
+- `Tests/HAPCryptoTest.c` (P8) - RFC 8439 A.5 ChaCha20-Poly1305 vector
+  (nonce with a zero 32-bit prefix) tested with the full 96-bit nonce and
+  with the 64-bit nonce, one-shot and incremental.
 - `Tests/HAPCryptoTest.c` (P7) - the macro `test_chacha20_poly1305_inc`
   did not compile (missing opening brace and local variables), so the
   tests under `#if HAP_IP` (HMAC-SHA1, AES-CTR, incremental
