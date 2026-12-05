@@ -15,6 +15,7 @@ i środowisku (Apple clang 21.0.0, macOS 27.2.1 SDK, XcodeGen 2.49.0,
 OpenSSL 4.1.1; kompilacja -fsyntax-only -std=gnu11 -Wall -Wextra).
 
 STAN: etap 0 zrobiony (commit 0d498f9 "XcodeGen build skeleton").
+Decyzje z sekcji 8 podjęte (2026-12-05).
 Następny krok: etap 1 (3.1).
 
 
@@ -281,23 +282,33 @@ Kryterium wyjścia: fork, gałąź xcodegen, pusty szkielet plików.
 
 2.4. Ustawienia targetów biblioteki (hap.yml)
   GCC_C_LANGUAGE_STANDARD: gnu11
-  GCC_TREAT_WARNINGS_AS_ERRORS: false (na start; patrz P5)
+  GCC_TREAT_WARNINGS_AS_ERRORS: true (patrz niżej i P5)
   GCC_WARN_PEDANTIC: false
   WARNING_CFLAGS: -Wall -Wextra -Wno-expansion-to-defined
                   -Wno-nullability-completeness
   GCC_PREPROCESSOR_DEFINITIONS:
-    wspólne:  HAP_ENABLE_DEVELOPMENT_ONLY_CODE=1  (do weryfikacji, czy
-              potrzebne poza Applications/)
+    wspólne:  brak (HAP_ENABLE_DEVELOPMENT_ONLY_CODE pominięte - 0.5)
     Debug:    HAP_LOG_LEVEL=3
-    Release:  HAP_LOG_LEVEL=1   (błędy i logi; 0 wyłączyłoby wszystko)
-              BEZ HAP_DISABLE_PRECONDITIONS (lepiej przerwać niż działać
-              w złym stanie) - decyzja do potwierdzenia
+    Release:  HAP_LOG_LEVEL=1   (Default + Error + Fault, komunikat
+                                 przed każdym abort; 0 = cisza i abort
+                                 bez komunikatu)
+              HAP_DISABLE_ASSERTS=1   (jak upstream; HAPAssert to
+                                 wewnętrzne sprawdzenia ADK)
+              BEZ HAP_DISABLE_PRECONDITIONS (HAPPrecondition sprawdza
+                                 argumenty i stan API - lepiej przerwać
+                                 z komunikatem niż działać w złym stanie)
+              DECYZJA (2026-12-05): potwierdzone.
     HAP_TESTING tylko w targetach testowych (nie w bibliotece).
   HEADER_SEARCH_PATHS: ${HAP_ROOT}/HAP, ${HAP_ROOT}/PAL,
     ${HAP_ROOT}/PAL/POSIX, ${HAP_ROOT}/External/Base64,
     ${HAP_ROOT}/External/HTTP, ${HAP_ROOT}/External/JSON
     + dla hap-crypto-openssl: /opt/homebrew/opt/openssl@4/include
-  MACOSX_DEPLOYMENT_TARGET: zgodny z resztą projektów (np. 13.0)
+  MACOSX_DEPLOYMENT_TARGET: 27.0 (DECYZJA 2026-12-05; ustawić
+    w project.yml i w hap.yml, wszystkie targety)
+  GCC_TREAT_WARNINGS_AS_ERRORS: true dla wszystkich targetów; wyjątek
+    przejściowy: hap-crypto-openssl ma false do czasu łaty P3 (przed P3
+    musi zbudować się na starym API dla przebiegu bazowego
+    HAPCryptoTest - patrz 3.1), po P3 true.
 
   WALIDACJA (2026-12-05):
   - HAP_ENABLE_DEVELOPMENT_ONLY_CODE - nieużywane w kodzie (0.5),
@@ -323,9 +334,19 @@ Kryterium wyjścia: fork, gałąź xcodegen, pusty szkielet plików.
   [ ] 2) Pierwszy build: zebrać listę błędów i ostrzeżeń.
          WALIDACJA: oczekiwane wyłącznie błędy P1 i deprecated z P3
          (patrz 0.3, 0.4, 2.4).
-  [ ] 3) Łaty P1, P3 (każda osobny commit + wpis
-         w CHANGES-xcodegen.md).
-  [ ] 4) Build Debug i Release bez błędów.
+  [ ] 3) Łata P1 (osobny commit + wpis w CHANGES-xcodegen.md
+         + komentarz w nagłówku pliku, 1.2).
+  [ ] 4) Bramka dla P3 (przeniesione z 4.2, DECYZJA 2026-12-05):
+         w xcodegen/tests.yml targety hap-core-mock, hap-pal-mock
+         i HAPCryptoTest; uruchomić HAPCryptoTest na STARYM API
+         OpenSSL (przebieg bazowy, hap-crypto-openssl jeszcze bez
+         -Werror - patrz 2.4).
+  [ ] 5) Łata P3 (osobny commit + wpis w CHANGES-xcodegen.md
+         + komentarz w nagłówku pliku); HAPCryptoTest ponownie -
+         musi przejść jak w przebiegu bazowym; potem
+         GCC_TREAT_WARNINGS_AS_ERRORS: true dla hap-crypto-openssl.
+  [ ] 6) Target hap-cpp-check (xcodegen/examples.yml, cpp_check.cpp).
+  [ ] 7) Build Debug i Release wszystkich targetów bez błędów.
 
 3.2. Łaty (w forku)
   [ ] P1  PAL/POSIX/HAPPlatformRandomNumber.c
@@ -348,7 +369,8 @@ Kryterium wyjścia: fork, gałąź xcodegen, pusty szkielet plików.
         (BN_get_rfc3526_prime_3072, nieprzestarzałe), g = 5.
       - SRP_Calc_server_key(A, v, u, b, N): S = (A * v^u)^b mod N
         przez BN_mod_exp / BN_mod_mul (z BN_FLG_CONSTTIME dla b).
-      Bramka: HAPCryptoTest (wektory SRP) + parowanie z iPhone'em.
+      Bramka: HAPCryptoTest (wektory SRP) przed i po łacie - w etapie 1
+      (3.1 kroki 4-5) + parowanie z iPhone'em (4.3).
   [-] P4  (jeśli potrzebne) PAL/POSIX/HAPPlatformTCPStreamManager.c:
       #if defined(SO_NOSIGPIPE) ustawić SO_NOSIGPIPE na gniazdach
       połączeń, aby zapis do zamkniętego połączenia nie zabijał procesu
@@ -390,7 +412,8 @@ Kryterium wyjścia: fork, gałąź xcodegen, pusty szkielet plików.
   wychwytywać inne problemy z -Werror.
 
 Kryterium wyjścia: trzy biblioteki i hap-cpp-check budują się
-w Debug i Release, bez -Wno-deprecated-declarations.
+w Debug i Release, bez -Wno-deprecated-declarations, z -Werror;
+HAPCryptoTest przechodzi po łacie P3.
 
 
 ---------------------------------------------------------------------------
@@ -437,7 +460,11 @@ w Debug i Release, bez -Wno-deprecated-declarations.
       HAPImportTest
     Pominąć: HAPPlatformSystemCommandTest (wykluczony też upstream
     na Darwin), HAPExhaustiveUTF8Test (bardzo długi; pominięty
-    upstream), testy BLE (opcjonalnie).
+    upstream), testy BLE (HAPBLEEventTest,
+    HAPBLETransactionParseRequestTest - DECYZJA 2026-12-05: pominąć;
+    biblioteka nie obsługuje BLE, PAL POSIX ma tylko zaślepkę).
+  - hap-core-mock, hap-pal-mock i HAPCryptoTest powstają już
+    w etapie 1 (3.1 krok 4); tu dochodzą pozostałe testy.
   - Skrypt xcodegen/run_tests.sh: buduje i uruchamia wszystkie testy,
     kończy się kodem != 0 przy błędzie.
 
@@ -617,12 +644,14 @@ istniejące projekty nadal budują się nową wersją NinjaGen.
 8. DO DECYZJI
 ---------------------------------------------------------------------------
 
-  - Release: zostawić preconditions (rekomendacja) czy wyłączyć jak
-    upstream (HAP_DISABLE_PRECONDITIONS)?
-  - HAP_LOG_LEVEL w Release: 1 (rekomendacja) czy 0?
-  - Minimalna wersja macOS (MACOSX_DEPLOYMENT_TARGET).
-  - Testy BLE: pominąć (rekomendacja) czy budować dla kompletności?
+  Rozstrzygnięte 2026-12-05:
+  - [x] Release: preconditions ZOSTAJĄ (bez HAP_DISABLE_PRECONDITIONS).
+  - [x] Release: asercje WYŁĄCZONE jak upstream (HAP_DISABLE_ASSERTS=1).
+  - [x] HAP_LOG_LEVEL w Release: 1.
+  - [x] MACOSX_DEPLOYMENT_TARGET: 27.0.
+  - [x] Testy BLE: pominąć.
+  - [x] HAPCryptoTest (z hap-core-mock, hap-pal-mock) przeniesiony do
+    etapu 1, uruchamiany przed i po łacie P3.
   - [x] Nazwa konta/URL forka: github.com/Piotr-Brzeski/HomeKitADK.
-    [ ] Czy repozytorium ma być publiczne - nie sprawdzone (brak gh).
   - [x] HAP_ENABLE_DEVELOPMENT_ONLY_CODE - rozstrzygnięte: pominąć
     (nieużywane, 0.5).
