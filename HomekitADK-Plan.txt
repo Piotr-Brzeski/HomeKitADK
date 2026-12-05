@@ -1,0 +1,455 @@
+PLAN: fork HomeKitADK jako biblioteka budowana przez XcodeGen / NinjaGen
+=======================================================================
+
+Data: 2026-12-05
+Cel: osobne repozytorium (fork apple/HomeKitADK), bez żadnego związku
+     z home-controller, dostarczające bibliotekę HAP gotową do użycia
+     jako submoduł w innych projektach.
+Kolejność: etap macOS (gotowa, przetestowana biblioteka), potem
+           opcjonalnie Linux.
+Build: XcodeGen (macOS), NinjaGen (Linux) - jak cpp-network, cpp-log.
+
+
+---------------------------------------------------------------------------
+0. STAN WYJŚCIOWY ADK (sprawdzone w kodzie upstream)
+---------------------------------------------------------------------------
+
+Repozytorium: github.com/apple/HomeKitADK, ostatni commit fb201f9
+(2021-10-23), zarchiwizowane przez Apple 2025-10-28. Licencja Apache 2.0.
+
+0.1. Układ katalogów
+  HAP/                  rdzeń protokołu (C), IP i BLE
+  PAL/*.c, PAL/*.h      wspólna część warstwy platformy (HAPBase, HAPLog,
+                        HAPAssert, HAPPlatformSystemInit, nagłówki PAL)
+  PAL/POSIX/            PAL w C: select + self-pipe, dns_sd, KV store na
+                        plikach, provisioning z KV store
+  PAL/Linux             -> dowiązanie symboliczne do PAL/POSIX
+  PAL/Darwin/           PAL w Objective-C (.m) - patrz 0.2
+  PAL/Mock/             PAL testowy (używany przez Tests/)
+  PAL/Crypto/OpenSSL/   HAPOpenSSL.c
+  PAL/Crypto/MbedTLS/   HAPMbedTLS.c (+ Ed25519)
+  External/             Base64, HTTP, JSON (C)
+  Applications/         Lightbulb, Lock (przykłady), Main.c
+  Tests/                19 testów, każdy z własnym main()
+  Tools/                AccessorySetupGenerator (C), provision_raspi.sh
+  Build/                Makefile (+ .Darwin, .Linux, .Raspi), Docker
+
+0.2. PAL Darwin się nie nadaje - decyzja: PAL POSIX także na macOS
+  - HAPPlatformAccessorySetup.m dołącza Mock: STAŁY kod 111-22-333,
+    LoadSetupCode kończy się HAPFatalError ("NYI").
+  - Ogłaszanie mDNS przez NSNetService (przestarzałe API).
+  - Run loop = CFRunLoopRun na wątku głównym, callbacki przez
+    dispatch_get_main_queue - wymusza architekturę aplikacji.
+  - KV store w jednym pliku plist (NSData), timer z printf do debugowania.
+  - Wymaga ARC, Foundation, Network, CoreBluetooth, CoreGraphics, ImageIO.
+  PAL POSIX: czyste C, provisioning z KV store (prawdziwe kody),
+  HAPPlatformRunLoopScheduleCallback bezpieczne z innych wątków
+  (udokumentowane w PAL/HAPPlatformRunLoop.h), dns_sd dostępne natywnie
+  na macOS (libSystem). Jeden PAL dla obu platform = jeden kod do
+  utrzymania i testowania.
+
+0.3. Elementy PAL POSIX wymagające uwagi na macOS
+  - HAPPlatformRandomNumber.c: Linux getrandom (syscall.h,
+    linux/random.h) -> na macOS getentropy()/arc4random_buf (łata P1).
+  - HAPPlatformMFiHWAuth.c: bezwarunkowo linux/i2c-dev.h -> zamiast
+    niego PAL/Mock/HAPPlatformMFiHWAuth.c (bez zmian w źródłach;
+    sprzętowe MFi nie jest potrzebne).
+  - HAPPlatformAccessorySetupNFC.c: kod NFC pod #if HAVE_NFC - bez
+    HAVE_NFC kompiluje się jako zaślepka.
+  - HAPPlatformLog.c: część pod __linux__ / _WIN32 - OK.
+  - HAPPlatformClock.c: CLOCK_MONOTONIC_RAW - dostępne od macOS 10.12.
+  - HAPPlatformTCPStreamManager.c: SO_BINDTODEVICE pod #if defined - OK;
+    do sprawdzenia SIGPIPE (macOS nie ma MSG_NOSIGNAL; ewentualnie
+    SO_NOSIGPIPE - łata P4).
+  - HAPPlatformFileManager.c: wordexp.h - dostępne na macOS.
+  - KV store: pliki "<rootDirectory>/<domena>.<klucz>" (np. 40.10).
+
+0.4. OpenSSL (HAPOpenSSL.c)
+  - Prawie wyłącznie EVP (ChaCha20-Poly1305, X25519/Ed25519 przez
+    EVP_PKEY, HKDF przez EVP_PKEY_CTX, SHA przez EVP_Digest) i BN_*
+    (SRP) - zgodne z OpenSSL 3.
+  - Przestarzałe w 3.x: HMAC_Init_ex / HMAC_Update / HMAC_Final
+    (HMAC_CTX), EVP_MD_CTX_create / EVP_MD_CTX_destroy (aliasy).
+  - Port jest mały (łata P3) - robimy go od razu w etapie macOS.
+  - Upstream Makefile szuka openssl@1.1 w /usr/local/Cellar - nie
+    używamy go.
+
+0.5. Definicje kompilacji z Build/Makefile (punkt odniesienia)
+  Wspólne:  -Wall -Wextra -Werror -DHAP_ENABLE_DEVELOPMENT_ONLY_CODE=1
+  Debug:    -O0 -g -DHAP_LOG_LEVEL=3 -DHAP_TESTING
+  Release:  -O2 -g -DHAP_LOG_LEVEL=0 -DHAP_DISABLE_ASSERTS=1
+            -DHAP_DISABLE_PRECONDITIONS=1
+  Aplikacje: -DIP=1 (i/lub -DBLE=1)
+  Testy:    rdzeń kompilowany z -I PAL/Mock zamiast PAL platformy
+  Darwin:   -Wno-expansion-to-defined -Wno-nullability-completeness
+            -Wno-deprecated-declarations
+  Linux:    -ldns_sd -pthread -lm, linkowanie w -Wl,--start-group /
+            --end-group (zależności cykliczne między bibliotekami)
+
+
+---------------------------------------------------------------------------
+1. ETAP 0 - REPOZYTORIUM
+---------------------------------------------------------------------------
+
+1.1. Fork
+  - Fork apple/HomeKitADK na własne konto GitHub (archiwalne
+    repozytorium można forkować); nazwa: HomeKitADK.
+  - Gałąź "master" bez zmian (= upstream, do porównań).
+  - Gałąź robocza "xcodegen" (konwencja jak cpp-network / home-link),
+    ustawiona jako domyślna w forku.
+
+1.2. Licencja (Apache 2.0)
+  - LICENSE.md bez zmian.
+  - Nowy plik CHANGES-xcodegen.md: lista zmian względem upstream
+    (wymóg licencji: informacja o modyfikacjach); każda łata P1..Pn
+    = osobny commit z opisem.
+  - Komentarz w nagłówku każdego zmienionego pliku źródłowego:
+    "Modified ... - see CHANGES-xcodegen.md" (tylko ASCII).
+
+1.3. Nowe pliki w forku
+
+  HomeKitADK/                     (repozytorium, gałąź xcodegen)
+    project.yml                   projekt samodzielny (rozwój i testy
+                                  biblioteki); include: hap.yml,
+                                  xcodegen/examples.yml,
+                                  xcodegen/tests.yml
+    hap.yml                       targety biblioteki - jedyny plik
+                                  dołączany przez projekty-konsumentów
+    xcodegen/
+      examples.yml                Lightbulb, AccessorySetupGenerator,
+                                  hap-cpp-check
+      tests.yml                   targety testów (patrz 4.2)
+      cpp_check.cpp               test zgodności nagłówków z C++
+      provision.sh                provisioning KV store (macOS/Linux)
+      list_sources.sh             jednorazowy generator list plików do
+                                  yml (wynik commitowany)
+    CHANGES-xcodegen.md
+    README-xcodegen.md            build, użycie jako submoduł,
+                                  provisioning, ograniczenia
+    .gitignore                    + *.xcodeproj, build.ninja, Release/,
+                                  .HomeKitStore/
+
+1.4. Upstream bez zmian (nie budujemy, nie usuwamy)
+  Build/, Tools/linters, Tools/raspi_*, PAL/Darwin, PAL/Raspi,
+  PAL/Crypto/MbedTLS, Documentation/ - zostają w repozytorium,
+  nie są częścią targetów.
+
+Kryterium wyjścia: fork, gałąź xcodegen, pusty szkielet plików.
+
+
+---------------------------------------------------------------------------
+2. UKŁAD TARGETÓW I PROBLEM ŚCIEŻEK
+---------------------------------------------------------------------------
+
+2.1. Targety biblioteki (hap.yml), wszystkie library.static, macOS
+
+  hap-core
+    HAP/*.c, PAL/*.c (wspólne), External/Base64, External/HTTP,
+    External/JSON
+    Nagłówki platformy: PAL/POSIX (wymagane przez rdzeń)
+
+  hap-pal-posix
+    PAL/POSIX/*.c BEZ HAPPlatformMFiHWAuth.c
+    + PAL/Mock/HAPPlatformMFiHWAuth.c
+
+  hap-crypto-openssl
+    PAL/Crypto/OpenSSL/HAPOpenSSL.c
+
+  Konsument linkuje wszystkie trzy + -lcrypto (+ -ldns_sd na Linuksie).
+  Uzasadnienie podziału (jak w Build/Makefile ADK): testy używają
+  rdzenia z PAL Mock; możliwa w przyszłości wymiana kryptografii.
+
+  Uwaga: BLE - rdzeń zawiera kod BLE; PAL POSIX ma zaślepkę
+  HAPPlatformBLEPeripheralManager.c, więc linkowanie przejdzie bez
+  CoreBluetooth. Nie wycinamy plików BLE z HAP/ (mniej zmian
+  w upstream).
+
+2.2. Listy źródeł
+  - Styl projektów (cpp-network): każdy plik wypisany jawnie,
+    nagłówki z "buildPhase: none".
+  - NinjaGen obsługuje tylko jawne pliki (nie katalogi) - jawne listy
+    od razu zapewniają zgodność z etapem Linux.
+  - Ok. 130 plików .c: listy generuje xcodegen/list_sources.sh
+    (jednorazowo, wynik commitowany; ADK się nie zmienia, więc listy są
+    stabilne).
+  - Ścieżki źródeł w hap.yml są względne do hap.yml - XcodeGen
+    i NinjaGen rozwiązują je względem pliku, w którym zdefiniowano
+    target, więc działają i w projekcie samodzielnym, i u konsumenta.
+
+2.3. Ścieżki nagłówków - zmienna HAP_ROOT
+  Problem: ADK używa #include "HAP.h", "HAPPlatform+Init.h" itd.
+  i wymaga -I do HAP/, PAL/, PAL/POSIX/, External/*. Ustawienia
+  (HEADER_SEARCH_PATHS) nie są przepisywane względem pliku yml;
+  ${SRCROOT} wskazuje katalog projektu głównego, a ten jest inny
+  w projekcie samodzielnym (root forka) i u konsumenta
+  (<root>/HomeKitADK).
+
+  Rozwiązanie: ustawienie użytkownika HAP_ROOT.
+    - projekt samodzielny (project.yml):  HAP_ROOT: ${SRCROOT}
+    - konsument (jego project.yml):       HAP_ROOT: ${SRCROOT}/HomeKitADK
+    - hap.yml używa wyłącznie ${HAP_ROOT}/HAP, ${HAP_ROOT}/PAL,
+      ${HAP_ROOT}/PAL/POSIX, ${HAP_ROOT}/External/... .
+  Xcode rozwija zmienne zdefiniowane w ustawieniach projektu.
+  NinjaGen dziś rozwija tylko ${SRCROOT} - rozszerzenie w etapie Linux
+  (patrz 6.2).
+
+  Do weryfikacji na początku etapu 1: czy XcodeGen poprawnie przenosi
+  HAP_ROOT z settings.base do projektu i czy targety z hap.yml go
+  widzą (test na pustym targecie).
+
+2.4. Ustawienia targetów biblioteki (hap.yml)
+  GCC_C_LANGUAGE_STANDARD: gnu11
+  GCC_TREAT_WARNINGS_AS_ERRORS: false (na start; patrz P5)
+  GCC_WARN_PEDANTIC: false
+  WARNING_CFLAGS: -Wall -Wextra -Wno-expansion-to-defined
+                  -Wno-nullability-completeness
+  GCC_PREPROCESSOR_DEFINITIONS:
+    wspólne:  HAP_ENABLE_DEVELOPMENT_ONLY_CODE=1  (do weryfikacji, czy
+              potrzebne poza Applications/)
+    Debug:    HAP_LOG_LEVEL=3
+    Release:  HAP_LOG_LEVEL=1   (błędy i logi; 0 wyłączyłoby wszystko)
+              BEZ HAP_DISABLE_PRECONDITIONS (lepiej przerwać niż działać
+              w złym stanie) - decyzja do potwierdzenia
+    HAP_TESTING tylko w targetach testowych (nie w bibliotece).
+  HEADER_SEARCH_PATHS: ${HAP_ROOT}/HAP, ${HAP_ROOT}/PAL,
+    ${HAP_ROOT}/PAL/POSIX, ${HAP_ROOT}/External/Base64,
+    ${HAP_ROOT}/External/HTTP, ${HAP_ROOT}/External/JSON
+    + dla hap-crypto-openssl: /opt/homebrew/opt/openssl@3/include
+  MACOSX_DEPLOYMENT_TARGET: zgodny z resztą projektów (np. 13.0)
+
+
+---------------------------------------------------------------------------
+3. ETAP 1 - BUILD NA macOS I ŁATY
+---------------------------------------------------------------------------
+
+3.1. Kolejność
+  1) project.yml + hap.yml z trzema targetami; xcodegen generate.
+  2) Pierwszy build: zebrać listę błędów i ostrzeżeń.
+  3) Łaty P1..P5 (każda osobny commit + wpis w CHANGES-xcodegen.md).
+  4) Build Debug i Release bez błędów.
+
+3.2. Łaty (w forku)
+  P1  PAL/POSIX/HAPPlatformRandomNumber.c
+      #if defined(__APPLE__): getentropy() w pętli po <= 256 B
+      (lub arc4random_buf); gałąź Linux bez zmian.
+  P2  Brak zmian w kodzie: MFiHWAuth z PAL/Mock wybrany w hap.yml.
+  P3  PAL/Crypto/OpenSSL/HAPOpenSSL.c - port na API OpenSSL 3:
+      HMAC_CTX -> EVP_MAC ("HMAC" + OSSL_PARAM digest),
+      EVP_MD_CTX_create/destroy -> EVP_MD_CTX_new/free.
+      Cel: kompilacja bez -Wno-deprecated-declarations
+      i bez OPENSSL_API_COMPAT. Zachować zgodność z OpenSSL 1.1 nie jest
+      wymagane.
+  P4  (jeśli potrzebne) PAL/POSIX/HAPPlatformTCPStreamManager.c:
+      #if defined(SO_NOSIGPIPE) ustawić SO_NOSIGPIPE na gniazdach
+      połączeń, aby zapis do zamkniętego połączenia nie zabijał procesu
+      SIGPIPE na macOS. Do potwierdzenia testem (zerwanie połączenia
+      z iPhone'a w trakcie zapisu).
+  P5  Ostrzeżenia nowego clang (np. -Wstrict-prototypes,
+      -Wunused-but-set-variable): poprawić w źródłach, jeśli zmiana jest
+      trywialna, w przeciwnym razie wyłączyć konkretne ostrzeżenie
+      w hap.yml. Cel końcowy: GCC_TREAT_WARNINGS_AS_ERRORS: true dla
+      targetów biblioteki.
+
+3.3. Zgodność nagłówków z C++ (biblioteka będzie używana z C++23)
+  - Target hap-cpp-check (tool): xcodegen/cpp_check.cpp dołącza HAP.h
+    i wszystkie nagłówki "+Init.h" z PAL/POSIX, kompilowany z
+    -std=c++23 -Wextra -pedantic -Werror (jak projekty konsumentów);
+    tworzy obiekty platformy i serwer bez uruchamiania.
+  - Sprawdzić: osłony extern "C", atrybuty nullability (_Nonnull) pod
+    -pedantic, makra używające składni tylko z C (np. złożone literały,
+    designated initializers w kolejności innej niż deklaracja).
+  - Problemy usuwać w nagłówkach (łata P6) albo udokumentować sposób
+    dołączania (np. wrapper z #pragma clang diagnostic).
+
+Kryterium wyjścia: trzy biblioteki i hap-cpp-check budują się
+w Debug i Release, bez -Wno-deprecated-declarations.
+
+
+---------------------------------------------------------------------------
+4. ETAP 2 - WERYFIKACJA NA macOS
+---------------------------------------------------------------------------
+
+4.1. Narzędzia i przykład (xcodegen/examples.yml)
+  AccessorySetupGenerator (tool)
+    Tools/AccessorySetupGenerator/Main.c + hap-core + hap-pal-posix
+    + hap-crypto-openssl. Generuje setup code, setup ID, salt
+    i verifier (--ip --category <n> [--setup-code] [--setup-id]).
+  Lightbulb (tool)
+    Applications/Lightbulb/{App.c,DB.c,Main.c} + Applications/Main.c
+    (sprawdzić, który Main.c jest właściwy) + trzy biblioteki;
+    definicje IP=1, HAP_LOG_LEVEL=3.
+    KV store: ".HomeKitStore" względem katalogu roboczego.
+  xcodegen/provision.sh
+    Na podstawie Tools/provision_raspi.sh, ale lokalnie: uruchamia
+    AccessorySetupGenerator i zapisuje do katalogu KV store pliki:
+      40.10  setup info (salt + verifier, binarnie)
+      40.11  setup ID ("XXXX\0")
+      40.12  setup code ("XXX-XX-XXX\0")
+    Wypisuje kod i URI X-HM:// (+ QR przez qrencode, jeśli jest).
+
+4.2. Testy (xcodegen/tests.yml)
+  - hap-core-mock (library.static): te same źródła co hap-core, ale
+    nagłówki z PAL/Mock i definicja HAP_TESTING (jak typ "Test"
+    w Build/Makefile).
+  - hap-pal-mock (library.static): PAL/Mock/*.c.
+  - Targety tool dla testów, każdy z hap-core-mock + hap-pal-mock
+    + hap-crypto-openssl. Minimum:
+      HAPCryptoTest          (najważniejszy - weryfikuje łatę P3)
+      HAPTLVTest
+      HAPJSONUtilsTest
+      HAPAccessorySetupTest
+      HAPAccessorySetupGetSetupHashTest
+      HAPAccessorySetupGetSetupPayloadTest
+      HAPIPAccessoryProtocol*Test (5 plików)
+      HAPBase+IntTests, HAPBase+FloatTests, HAPBase+StringTests
+      HAPImportTest
+    Pominąć: HAPPlatformSystemCommandTest (wykluczony też upstream
+    na Darwin), HAPExhaustiveUTF8Test (bardzo długi; pominięty
+    upstream), testy BLE (opcjonalnie).
+  - Skrypt xcodegen/run_tests.sh: buduje i uruchamia wszystkie testy,
+    kończy się kodem != 0 przy błędzie.
+
+4.3. Test funkcjonalny z iPhone'em (Lightbulb)
+  [ ] provision.sh -> kod i QR.
+  [ ] Uruchomienie: ogłoszenie _hap._tcp widoczne
+      (dns-sd -B _hap._tcp).
+  [ ] Zgoda zapory macOS na połączenia przychodzące.
+  [ ] Parowanie kodem i przez QR w aplikacji Dom.
+  [ ] Włączanie/wyłączanie, odczyt stanu, event widoczny na drugim
+      urządzeniu (iPad / drugi iPhone / centrum domowe).
+  [ ] Restart procesu: parowanie zachowane, akcesorium odpowiada.
+  [ ] Zerwanie połączenia (tryb samolotowy w trakcie) - proces nie
+      ginie od SIGPIPE (weryfikacja P4).
+  [ ] Usunięcie z aplikacji Dom -> ADK czyści parowania; ponowne
+      parowanie działa.
+  [ ] Dostęp zdalny przez centrum domowe.
+  [ ] Test kilkugodzinny: brak wycieków (leaks / Instruments).
+
+4.4. Test wielowątkowości (ważny dla przyszłych konsumentów)
+  - Mały przykład (opcjonalny target): drugi wątek co 1 s wywołuje
+    HAPPlatformRunLoopScheduleCallback, callback w wątku run loop
+    zmienia stan i woła HAPAccessoryServerRaiseEvent; sprawdzić
+    eventy w aplikacji Dom i brak wyścigów (Thread Sanitizer).
+
+Kryterium wyjścia: wszystkie testy z 4.2 przechodzą, scenariusze 4.3
+zaliczone, TSan bez błędów w 4.4.
+
+
+---------------------------------------------------------------------------
+5. ETAP 3 - WYDANIE BIBLIOTEKI DLA KONSUMENTÓW (macOS)
+---------------------------------------------------------------------------
+
+5.1. README-xcodegen.md
+  - Wymagania: Xcode, XcodeGen, openssl@3 (Homebrew).
+  - Budowa projektu samodzielnego, uruchamianie testów i przykładu.
+  - Provisioning (provision.sh) i format KV store.
+  - Użycie jako submoduł - instrukcja dla konsumenta (5.2).
+  - Ograniczenia: tylko HAP over IP, bez BLE/NFC/sprzętowego MFi;
+    akcesorium niecertyfikowane (do użytku własnego).
+  - Lista zmian względem upstream (odnośnik do CHANGES-xcodegen.md).
+
+5.2. Instrukcja dla konsumenta
+  .gitmodules:
+    [submodule "HomeKitADK"]
+      path = HomeKitADK
+      url = https://github.com/<konto>/HomeKitADK.git
+      branch = xcodegen
+  project.yml konsumenta:
+    settings.base:
+      HAP_ROOT: ${SRCROOT}/HomeKitADK
+    include:
+      - HomeKitADK/hap.yml
+  target konsumenta:
+    dependencies:
+      - target: hap-core            link: true
+      - target: hap-pal-posix       link: true
+      - target: hap-crypto-openssl  link: true
+    HEADER_SEARCH_PATHS: ${HAP_ROOT}/HAP, ${HAP_ROOT}/PAL,
+      ${HAP_ROOT}/PAL/POSIX, /opt/homebrew/opt/openssl@3/include
+    LIBRARY_SEARCH_PATHS: /opt/homebrew/opt/openssl@3/lib
+    OTHER_LDFLAGS: -lcrypto
+    _LINUX_OTHER_LDFLAGS: -lcrypto -ldns_sd -pthread -lm
+
+5.3. Wersjonowanie
+  - Tag v0.1.0 po zakończeniu etapu macOS.
+  - Konsumenci przypinają submoduł do tagu/commita.
+
+Kryterium wyjścia: pusty projekt testowy w osobnym katalogu dołącza
+fork jako submoduł według 5.2 i buduje hap-cpp-check-podobny program.
+
+
+---------------------------------------------------------------------------
+6. ETAP 4 (OPCJONALNY) - LINUX
+---------------------------------------------------------------------------
+
+6.1. Zależności
+  apt install libssl-dev libavahi-compat-libdnssd-dev avahi-daemon
+  + python3 z pyaml (NinjaGen), ninja-build.
+
+6.2. Rozszerzenia NinjaGen (osobne repozytorium NinjaGen)
+  Stan dziś: tylko .cpp/.cc, kompilator g++, jedna reguła z globalnymi
+  -pedantic/-Werror/-std, tylko konfiguracja Release, rozwijanie tylko
+  ${SRCROOT}; per target: HEADER_SEARCH_PATHS,
+  SYSTEM_HEADER_SEARCH_PATHS, LIBRARY_SEARCH_PATHS, OTHER_LDFLAGS
+  (z wariantami _LINUX_).
+  Potrzebne:
+  N1  Reguła compile_c dla .c (gcc/cc, -std z GCC_C_LANGUAGE_STANDARD).
+  N2  Per-target: GCC_PREPROCESSOR_DEFINITIONS (+ configs.Release),
+      WARNING_CFLAGS, OTHER_CFLAGS, GCC_TREAT_WARNINGS_AS_ERRORS,
+      GCC_WARN_PEDANTIC - nadpisują ustawienia projektu (dziś globalne
+      w regule).
+  N3  Rozwijanie zmiennych ${NAZWA} z ustawień projektu i targetu
+      (HAP_ROOT), nie tylko ${SRCROOT}.
+  N4  Linkowanie bibliotek statycznych w -Wl,--start-group ...
+      -Wl,--end-group (hap-core <-> hap-pal-posix mają zależności
+      cykliczne; ld64 na macOS tego nie wymaga, GNU ld tak).
+  N5  Obsługa _LINUX_ dla nowych kluczy (mechanizm is_value/get_value
+      już istnieje).
+  Każda zmiana zgodna wstecz - cpp-network, cpp-log, home-controller
+  muszą budować się jak dotąd (test regresji).
+
+6.3. Build i testy na Linuksie
+  - python3 ninjagen.py project.yml && ninja
+  - PAL/POSIX bez łat specyficznych dla macOS (gałąź getrandom).
+  - run_tests.sh - te same testy co w 4.2.
+  - Lightbulb + provision.sh + scenariusze 4.3 (bez zapory macOS;
+    sprawdzić avahi: avahi-browse -r _hap._tcp).
+  - Sprawdzić, że dns_sd z warstwy zgodności avahi poprawnie ogłasza
+    i aktualizuje rekord TXT (zmiana c# / sf po parowaniu).
+
+6.4. Wydanie
+  - Tag v0.2.0: macOS + Linux.
+  - README: sekcja Linux.
+
+Kryterium wyjścia: testy i scenariusze 4.3 zaliczone na Linuksie;
+istniejące projekty nadal budują się nową wersją NinjaGen.
+
+
+---------------------------------------------------------------------------
+7. RYZYKA
+---------------------------------------------------------------------------
+
+  - PAL POSIX na macOS nie był używany przez Apple (upstream na Darwin
+    budował PAL Darwin) - możliwe dodatkowe różnice poza 0.3; wykryje
+    je etap 1/2. Plan B: własne, minimalne poprawki w PAL POSIX
+    (preferowane) zamiast powrotu do PAL Darwin.
+  - Nagłówki ADK mogą nie kompilować się czysto jako C++23 z -pedantic
+    -> łata P6 lub udokumentowany wrapper.
+  - Zmiana zachowania kryptografii przy porcie P3 -> HAPCryptoTest jako
+    bramka; dodatkowo pełne parowanie z iPhone'em.
+  - Zmienna HAP_ROOT wymaga wsparcia w NinjaGen (N3) - bez tego Linux
+    nie zbuduje się z tego samego hap.yml.
+  - Utrzymanie: zmiany w iOS mogą kiedyś wymagać poprawek w HAP/ -
+    trzymać łaty małe i opisane, by łatwo je przenosić.
+
+
+---------------------------------------------------------------------------
+8. DO DECYZJI
+---------------------------------------------------------------------------
+
+  - Release: zostawić preconditions (rekomendacja) czy wyłączyć jak
+    upstream (HAP_DISABLE_PRECONDITIONS)?
+  - HAP_LOG_LEVEL w Release: 1 (rekomendacja) czy 0?
+  - Minimalna wersja macOS (MACOSX_DEPLOYMENT_TARGET).
+  - Testy BLE: pominąć (rekomendacja) czy budować dla kompletności?
+  - Nazwa konta/URL forka i czy repozytorium ma być publiczne.
