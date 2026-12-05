@@ -9,14 +9,15 @@ Kolejność: etap macOS (gotowa, przetestowana biblioteka), potem
            opcjonalnie Linux.
 Build: XcodeGen (macOS), NinjaGen (Linux) - jak cpp-network, cpp-log.
 
-Oznaczenia: [x] zrobione, [ ] do zrobienia, [-] niepotrzebne.
+Oznaczenia: [x] zrobione, [ ] do zrobienia, [-] niepotrzebne,
+            [~] zrobione częściowo.
 "WALIDACJA (2026-12-05):" - wynik sprawdzenia punktu w kodzie
 i środowisku (Apple clang 21.0.0, macOS 27.2.1 SDK, XcodeGen 2.49.0,
 OpenSSL 4.1.1; kompilacja -fsyntax-only -std=gnu11 -Wall -Wextra).
 
 STAN: etap 0 zrobiony (commit 0d498f9 "XcodeGen build skeleton").
 Decyzje z sekcji 8 podjęte (2026-12-05).
-Następny krok: etap 1 (3.1).
+Następny krok: etap 1 (3.1), krok 4 (kroki 1-3 zrobione).
 
 
 ---------------------------------------------------------------------------
@@ -149,9 +150,9 @@ Repozytorium: github.com/apple/HomeKitADK, ostatni commit fb201f9
   [x] Nowy plik CHANGES-xcodegen.md: lista zmian względem upstream
       (wymóg licencji: informacja o modyfikacjach); każda łata P1..Pn
       = osobny commit z opisem. (Plik jest; wpisy łat - w etapie 1.)
-  [ ] Komentarz w nagłówku każdego zmienionego pliku źródłowego:
+  [~] Komentarz w nagłówku każdego zmienionego pliku źródłowego:
       "Modified ... - see CHANGES-xcodegen.md" (tylko ASCII) -
-      razem z łatami P1, P3.
+      razem z łatami P1, P3. (P1, P5 - zrobione; P3 - do zrobienia.)
 
 1.3. Nowe pliki w forku
 
@@ -337,11 +338,36 @@ Kryterium wyjścia: fork, gałąź xcodegen, pusty szkielet plików.
          w project.yml i hap.yml; USE_HEADERMAP: false (dwa pliki
          HAPPlatformMFiHWAuth+Init.h w projekcie). Ustawienia
          sprawdzone przez xcodebuild -showBuildSettings.
-  [ ] 2) Pierwszy build: zebrać listę błędów i ostrzeżeń.
+  [x] 2) Pierwszy build: zebrać listę błędów i ostrzeżeń.
          WALIDACJA: oczekiwane wyłącznie błędy P1 i deprecated z P3
          (patrz 0.3, 0.4, 2.4).
-  [ ] 3) Łata P1 (osobny commit + wpis w CHANGES-xcodegen.md
+         WYNIK (2026-12-05, xcodebuild, Debug i Release identycznie):
+         - hap-core: 73 obiekty, zero ostrzeżeń kompilatora; jedynie
+           libtool: "HAPPlatformSystemInit.o has no symbols"
+           (nieszkodliwe, nie jest błędem).
+         - hap-pal-posix: błąd P1 (linux/random.h). Bez tego pliku
+           (EXCLUDED_SOURCE_FILE_NAMES z linii poleceń) 16 obiektów
+           i jedno ostrzeżenie -Wstrict-prototypes:
+           PAL/POSIX/HAPPlatform.c:14 SystemInfo() - z -Werror błąd.
+         - hap-crypto-openssl: 8 x deprecated (jak w 0.4),
+           1 x -Wstrict-prototypes (HAPOpenSSL.c:136 Get_gN_3072()),
+           14 x -Wshorten-64-to-32 (size_t -> int w wywołaniach
+           OpenSSL: linie 363, 389-409, 464-571).
+         NIEPRZEWIDZIANE: -Wstrict-prototypes i -Wshorten-64-to-32 nie
+         pochodzą z WARNING_CFLAGS, tylko z domyślnych ustawień Xcode,
+         które dodaje XcodeGen (CLANG_WARN_STRICT_PROTOTYPES,
+         GCC_WARN_64_TO_32_BIT_CONVERSION). Walidacja 2.4 używała tylko
+         -Wall -Wextra. Wraca P5 (patrz 3.2).
+  [x] 3) Łata P1 (osobny commit + wpis w CHANGES-xcodegen.md
          + komentarz w nagłówku pliku, 1.2).
+         Razem z nią lub zaraz po niej P5 dla HAPPlatform.c:14
+         (DECYZJA 2026-12-05, patrz 3.2 P5). Po tym hap-core
+         i hap-pal-posix muszą się budować z -Werror.
+         ZROBIONE (2026-12-05): P1 i P5 + wpisy w CHANGES-xcodegen.md
+         + komentarze w nagłówkach plików. hap-core (73 obiekty)
+         i hap-pal-posix (17) budują się z -Werror w Debug i Release,
+         zero ostrzeżeń kompilatora. Działanie P1 w praktyce sprawdzi
+         HAPCryptoTest (krok 4) i Lightbulb (4.3).
   [ ] 4) Bramka dla P3 (przeniesione z 4.2, DECYZJA 2026-12-05):
          w xcodegen/tests.yml targety hap-core-mock, hap-pal-mock
          i HAPCryptoTest; uruchomić HAPCryptoTest na STARYM API
@@ -355,11 +381,13 @@ Kryterium wyjścia: fork, gałąź xcodegen, pusty szkielet plików.
   [ ] 7) Build Debug i Release wszystkich targetów bez błędów.
 
 3.2. Łaty (w forku)
-  [ ] P1  PAL/POSIX/HAPPlatformRandomNumber.c
+  [x] P1  PAL/POSIX/HAPPlatformRandomNumber.c
       #if defined(__APPLE__): getentropy() w pętli po <= 256 B
       (lub arc4random_buf); gałąź Linux bez zmian.
       WALIDACJA: potwierdzone - fatal error linux/random.h na macOS.
-  [ ] P2  Brak zmian w kodzie: MFiHWAuth z PAL/Mock wybrany w hap.yml.
+      ZROBIONE: arc4random_buf (nie zawodzi, bez limitu 256 B);
+      pętla 5 prób z kontrolą samych zer obejmuje obie gałęzie.
+  [x] P2  Brak zmian w kodzie: MFiHWAuth z PAL/Mock wybrany w hap.yml.
       WALIDACJA: potwierdzone - fatal error linux/i2c-dev.h; zaślepka
       z Mock kompiluje się (uwagi o strukturze w 2.1).
   [ ] P3  PAL/Crypto/OpenSSL/HAPOpenSSL.c - port na API OpenSSL 4:
@@ -375,6 +403,10 @@ Kryterium wyjścia: fork, gałąź xcodegen, pusty szkielet plików.
         (BN_get_rfc3526_prime_3072, nieprzestarzałe), g = 5.
       - SRP_Calc_server_key(A, v, u, b, N): S = (A * v^u)^b mod N
         przez BN_mod_exp / BN_mod_mul (z BN_FLG_CONSTTIME dla b).
+      ROZSZERZENIE (3.1 krok 2, DECYZJA 2026-12-05): w tej samej łacie
+      usunąć -Wstrict-prototypes (Get_gN_3072() znika razem z SRP_gN)
+      i 14 x -Wshorten-64-to-32 (jawne rzutowania size_t -> int
+      w wywołaniach OpenSSL).
       Bramka: HAPCryptoTest (wektory SRP) przed i po łacie - w etapie 1
       (3.1 kroki 4-5) + parowanie z iPhone'em (4.3).
   [-] P4  (jeśli potrzebne) PAL/POSIX/HAPPlatformTCPStreamManager.c:
@@ -385,7 +417,7 @@ Kryterium wyjścia: fork, gałąź xcodegen, pusty szkielet plików.
       WALIDACJA: NIEPOTRZEBNE - PAL już ustawia signal(SIGPIPE,
       SIG_IGN) (0.3). Test zerwania połączenia z 4.3 zostaje jako
       potwierdzenie.
-  [-] P5  Ostrzeżenia nowego clang (np. -Wstrict-prototypes,
+  [~] P5  Ostrzeżenia nowego clang (np. -Wstrict-prototypes,
       -Wunused-but-set-variable): poprawić w źródłach, jeśli zmiana jest
       trywialna, w przeciwnym razie wyłączyć konkretne ostrzeżenie
       w hap.yml. Cel końcowy: GCC_TREAT_WARNINGS_AS_ERRORS: true dla
@@ -394,6 +426,18 @@ Kryterium wyjścia: fork, gałąź xcodegen, pusty szkielet plików.
       (2.4) - prawdopodobnie niepotrzebne; ustawić od razu
       GCC_TREAT_WARNINGS_AS_ERRORS: true, wrócić do P5 tylko jeśli
       pełny build (optymalizacja, linker) coś pokaże.
+      PEŁNY BUILD (2026-12-05, 3.1 krok 2): POTRZEBNE - domyślne
+      ostrzeżenia Xcode: -Wstrict-prototypes w HAPPlatform.c:14
+      i HAPOpenSSL.c:136, -Wshorten-64-to-32 (14 x) w HAPOpenSSL.c.
+      DECYZJA (2026-12-05):
+      - [x] PAL/POSIX/HAPPlatform.c:14: poprawka w źródle - SystemInfo()
+        -> SystemInfo(void). Osobny commit (razem z P1 lub zaraz po
+        niej, 3.1 krok 3) + wpis w CHANGES-xcodegen.md + komentarz
+        w nagłówku pliku. Ostrzeżeń Xcode nie wyłączamy.
+      - HAPOpenSSL.c:136 (Get_gN_3072) - znika w P3 (bez SRP_gN).
+      - -Wshorten-64-to-32 w HAPOpenSSL.c - poprawić w ramach P3
+        jawnymi rzutowaniami na int; GCC_WARN_64_TO_32_BIT_CONVERSION
+        zostaje włączone.
 
 3.3. Zgodność nagłówków z C++ (biblioteka będzie używana z C++23)
   - Target hap-cpp-check (tool): xcodegen/cpp_check.cpp dołącza HAP.h
@@ -661,3 +705,6 @@ istniejące projekty nadal budują się nową wersją NinjaGen.
   - [x] Nazwa konta/URL forka: github.com/Piotr-Brzeski/HomeKitADK.
   - [x] HAP_ENABLE_DEVELOPMENT_ONLY_CODE - rozstrzygnięte: pominąć
     (nieużywane, 0.5).
+  - [x] Domyślne ostrzeżenia Xcode (-Wstrict-prototypes,
+    -Wshorten-64-to-32) zostają włączone; poprawki w źródłach:
+    HAPPlatform.c w P5, HAPOpenSSL.c w P3 (3.2).

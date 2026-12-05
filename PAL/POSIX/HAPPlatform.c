@@ -3,6 +3,9 @@
 // Licensed under the Apache License, Version 2.0 (the “License”);
 // you may not use this file except in compliance with the License.
 // See [CONTRIBUTORS.md] for the list of HomeKit ADK project authors.
+//
+// Modified in the xcodegen fork: (void) prototype for clang -Wstrict-prototypes.
+// See CHANGES-xcodegen.md.
 
 #include "HAPPlatform.h"
 
@@ -11,7 +14,7 @@
 
 static struct utsname* sysinfo = NULL;
 
-static struct utsname* SystemInfo() {
+static struct utsname* SystemInfo(void) {
     if (!sysinfo) {
         sysinfo = (struct utsname*) malloc(sizeof(struct utsname));
         int ret = uname(sysinfo);

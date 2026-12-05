@@ -14,4 +14,10 @@ in its header referring to this file.
 
 ## Modified upstream files
 
-None yet.
+- `PAL/POSIX/HAPPlatformRandomNumber.c` (P1) - macOS support. On
+  `__APPLE__` the Linux-only `getrandom` syscall (`linux/random.h`,
+  `syscall.h`) is replaced with `arc4random_buf(3)`. The check for an
+  all-zero result and the Linux code path are unchanged.
+- `PAL/POSIX/HAPPlatform.c` (P5) - `SystemInfo()` declared as
+  `SystemInfo(void)`, required by clang `-Wstrict-prototypes` (enabled by
+  default in Xcode projects).

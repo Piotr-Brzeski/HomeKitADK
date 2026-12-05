@@ -3,11 +3,18 @@
 // Licensed under the Apache License, Version 2.0 (the “License”);
 // you may not use this file except in compliance with the License.
 // See [CONTRIBUTORS.md] for the list of HomeKit ADK project authors.
+//
+// Modified in the xcodegen fork: macOS support (arc4random_buf).
+// See CHANGES-xcodegen.md.
 
+#if defined(__APPLE__)
+#include <stdlib.h>
+#else
 #include <errno.h>
 #include <linux/random.h>
 #include <syscall.h>
 #include <unistd.h>
+#endif
 
 #include "HAPPlatform.h"
 
@@ -20,6 +27,8 @@
  * For more information see:
  *  - LWN - The long road to getrandom() in glibc: https://lwn.net/Articles/711013/
  *  - Getrandom Manpage: http://man7.org/linux/man-pages/man2/getrandom.2.html
+ *
+ * On macOS arc4random_buf(3) is used instead. It is backed by the kernel entropy source and cannot fail.
  */
 
 static const HAPLogObject logObject = { .subsystem = kHAPPlatform_LogSubsystem, .category = "RandomNumber" };
@@ -29,6 +38,9 @@ void HAPPlatformRandomNumberFill(void* bytes, size_t numBytes) {
 
     // Read random data.
     for (int i = 0; i < 5; i++) {
+#if defined(__APPLE__)
+        arc4random_buf(bytes, numBytes);
+#else
         size_t o = 0;
         while (o < numBytes) {
             size_t c = numBytes - o;
@@ -60,6 +72,7 @@ void HAPPlatformRandomNumberFill(void* bytes, size_t numBytes) {
             HAPAssert((size_t) n <= c);
             o += (size_t) n;
         }
+#endif
 
         // Verify random data.
         if (numBytes < 128 / 8 || !HAPRawBufferIsZero(bytes, numBytes)) {

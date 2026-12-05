@@ -25,3 +25,4 @@ Documentation/api_docs/
 *.xcodeproj
 build.ninja
 Release/
+build/
