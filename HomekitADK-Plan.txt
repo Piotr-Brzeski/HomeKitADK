@@ -67,9 +67,12 @@ Repozytorium: github.com/apple/HomeKitADK, ostatni commit fb201f9
 0.4. OpenSSL (HAPOpenSSL.c)
   - Prawie wyłącznie EVP (ChaCha20-Poly1305, X25519/Ed25519 przez
     EVP_PKEY, HKDF przez EVP_PKEY_CTX, SHA przez EVP_Digest) i BN_*
-    (SRP) - zgodne z OpenSSL 3.
-  - Przestarzałe w 3.x: HMAC_Init_ex / HMAC_Update / HMAC_Final
-    (HMAC_CTX), EVP_MD_CTX_create / EVP_MD_CTX_destroy (aliasy).
+    (SRP) - zgodne z OpenSSL 4.
+  - Wersja docelowa: OpenSSL 4 (Homebrew openssl@4, obecnie 4.1.1,
+    /opt/homebrew/opt/openssl@4).
+  - Przestarzałe od 3.0, nadal obecne w 4.x (OSSL_DEPRECATEDIN_3_0):
+    HMAC_Init_ex / HMAC_Update / HMAC_Final (HMAC_CTX),
+    EVP_MD_CTX_create / EVP_MD_CTX_destroy (aliasy).
   - Port jest mały (łata P3) - robimy go od razu w etapie macOS.
   - Upstream Makefile szuka openssl@1.1 w /usr/local/Cellar - nie
     używamy go.
@@ -214,7 +217,7 @@ Kryterium wyjścia: fork, gałąź xcodegen, pusty szkielet plików.
   HEADER_SEARCH_PATHS: ${HAP_ROOT}/HAP, ${HAP_ROOT}/PAL,
     ${HAP_ROOT}/PAL/POSIX, ${HAP_ROOT}/External/Base64,
     ${HAP_ROOT}/External/HTTP, ${HAP_ROOT}/External/JSON
-    + dla hap-crypto-openssl: /opt/homebrew/opt/openssl@3/include
+    + dla hap-crypto-openssl: /opt/homebrew/opt/openssl@4/include
   MACOSX_DEPLOYMENT_TARGET: zgodny z resztą projektów (np. 13.0)
 
 
@@ -233,7 +236,7 @@ Kryterium wyjścia: fork, gałąź xcodegen, pusty szkielet plików.
       #if defined(__APPLE__): getentropy() w pętli po <= 256 B
       (lub arc4random_buf); gałąź Linux bez zmian.
   P2  Brak zmian w kodzie: MFiHWAuth z PAL/Mock wybrany w hap.yml.
-  P3  PAL/Crypto/OpenSSL/HAPOpenSSL.c - port na API OpenSSL 3:
+  P3  PAL/Crypto/OpenSSL/HAPOpenSSL.c - port na API OpenSSL 4:
       HMAC_CTX -> EVP_MAC ("HMAC" + OSSL_PARAM digest),
       EVP_MD_CTX_create/destroy -> EVP_MD_CTX_new/free.
       Cel: kompilacja bez -Wno-deprecated-declarations
@@ -340,7 +343,7 @@ zaliczone, TSan bez błędów w 4.4.
 ---------------------------------------------------------------------------
 
 5.1. README-xcodegen.md
-  - Wymagania: Xcode, XcodeGen, openssl@3 (Homebrew).
+  - Wymagania: Xcode, XcodeGen, openssl@4 (Homebrew).
   - Budowa projektu samodzielnego, uruchamianie testów i przykładu.
   - Provisioning (provision.sh) i format KV store.
   - Użycie jako submoduł - instrukcja dla konsumenta (5.2).
@@ -365,8 +368,8 @@ zaliczone, TSan bez błędów w 4.4.
       - target: hap-pal-posix       link: true
       - target: hap-crypto-openssl  link: true
     HEADER_SEARCH_PATHS: ${HAP_ROOT}/HAP, ${HAP_ROOT}/PAL,
-      ${HAP_ROOT}/PAL/POSIX, /opt/homebrew/opt/openssl@3/include
-    LIBRARY_SEARCH_PATHS: /opt/homebrew/opt/openssl@3/lib
+      ${HAP_ROOT}/PAL/POSIX, /opt/homebrew/opt/openssl@4/include
+    LIBRARY_SEARCH_PATHS: /opt/homebrew/opt/openssl@4/lib
     OTHER_LDFLAGS: -lcrypto
     _LINUX_OTHER_LDFLAGS: -lcrypto -ldns_sd -pthread -lm
 
@@ -385,6 +388,10 @@ fork jako submoduł według 5.2 i buduje hap-cpp-check-podobny program.
 6.1. Zależności
   apt install libssl-dev libavahi-compat-libdnssd-dev avahi-daemon
   + python3 z pyaml (NinjaGen), ninja-build.
+  Uwaga: libssl-dev w dystrybucji może być w wersji 3.x zamiast 4.
+  Kod po łacie P3 używa tylko API dostępnego od 3.0 (EVP_MAC), więc
+  powinien się zbudować; jeśli wymagamy 4.x także na Linuksie, trzeba
+  zbudować OpenSSL 4 ze źródeł lub użyć dystrybucji, która go ma.
 
 6.2. Rozszerzenia NinjaGen (osobne repozytorium NinjaGen)
   Stan dziś: tylko .cpp/.cc, kompilator g++, jedna reguła z globalnymi
