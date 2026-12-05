@@ -558,6 +558,39 @@ Kryterium wyjścia: fork, gałąź xcodegen, pusty szkielet plików.
       - Wpis w CHANGES-xcodegen.md, komentarze w nagłówkach plików.
       - Ponowne parowanie z iPhone'em (4.3, kodem): Pair Setup M1-M6
         OK, Pair Verify OK - łata potwierdzona.
+  [x] P9  PAL/POSIX/HAPPlatformTCPStreamManager.c - zresetowane
+      połączenie przy accept() nie może kończyć procesu (wykryte w 4.3,
+      test zerwania połączenia, 2026-12-05).
+      OBJAW: klient łączy się i od razu wysyła RST; accept() zwraca
+      deskryptor, SetNodelay -> setsockopt(IPPROTO_TCP, TCP_NODELAY)
+      zwraca EINVAL ("Invalid argument") i
+      HAPPlatformTCPStreamManagerAcceptTCPStream woła HAPFatalError
+      (linia 479). Kod z upstream (pisany pod Linuksa, gdzie ten
+      setsockopt zwykle się udaje); na macOS błąd w 4. z 500 rund.
+      Zdalne zatrzymanie akcesorium bez uwierzytelnienia.
+      PROPOZYCJA: przy błędzie SetNodelay zamknąć deskryptor,
+      zalogować i zwrócić kHAPError_Busy (jak ECONNABORTED z accept);
+      wywołujący (HAPIPAccessoryServer.c:3640) loguje błąd i wraca -
+      bez zmian w HAP/. SetNonblocking (fcntl, nie zależy od stanu
+      połączenia) zostaje krytyczne. Bramka: skrypt RST (4.3) - 500
+      rund bez zatrzymania procesu, centrum domowe dalej połączone.
+      Na Linuksie (etap 4) powtórzyć ten sam test.
+      ZROBIONE (2026-12-05):
+      - Błąd SetNodelay: HAPLog + close(fd) + kHAPError_Busy zamiast
+        HAPFatalError; komentarz w nagłówku pliku, wpis
+        w CHANGES-xcodegen.md. HAP/ bez zmian.
+      - run_tests.sh OK (Debug, Release), Lightbulb (Debug, Release)
+        i LightbulbThreads (TSan) budują się bez ostrzeżeń.
+      - Bramka wstępna na tymczasowej, niesparowanej instancji
+        Lightbulb (Debug, store w scratchpad, usunięta po teście):
+        2000 rund skryptu RST - proces żyje, 0 Fault; nowa ścieżka
+        użyta 793 x, EPIPE 692 x, ECONNRESET 515 x; 1208 sesji
+        otwartych = 1208 zamkniętych; po teście otwarte tylko
+        gniazdo nasłuchujące (brak wycieku deskryptorów).
+        Kontrola negatywna: ten sam skrypt przed łatą - HAPFatalError
+        w 4. rundzie.
+      - Pozostaje: bramka na sparowanej instancji z centrum domowym
+        (4.3).
   [~] P5  Ostrzeżenia nowego clang (np. -Wstrict-prototypes,
       -Wunused-but-set-variable): poprawić w źródłach, jeśli zmiana jest
       trywialna, w przeciwnym razie wyłączyć konkretne ostrzeżenie
@@ -740,14 +773,41 @@ HAPCryptoTest przechodzi po łacie P3.
           List Pairings + Add Pairing - w store A0.00 (admin) i A0.01;
           sf=0; zero linii Error/Fault; nowe pliki store 0400.
       [ ] Przez QR - po usunięciu z Dom (krok "Usunięcie...").
-  [~] Włączanie/wyłączanie, odczyt stanu, event widoczny na drugim
+  [x] Włączanie/wyłączanie, odczyt stanu, event widoczny na drugim
       urządzeniu (iPad / drugi iPhone / centrum domowe).
-      (2026-12-05: włączanie/wyłączanie z iPhone'a działa - 4 zapisy
-      On, odczyty OK, stan w 00.00. Do sprawdzenia: event na drugim
-      urządzeniu, odczyt po ponownym otwarciu Dom.)
-  [ ] Restart procesu: parowanie zachowane, akcesorium odpowiada.
-  [ ] Zerwanie połączenia (tryb samolotowy w trakcie) - proces nie
+      (2026-12-05: włączanie/wyłączanie z iPhone'a i z Dom na Macu
+      działa, stan aktualizuje się na obu urządzeniach; odczyty OK,
+      stan w 00.00; zero Error/Fault.
+      UWAGA: po sparowaniu jedyne stałe połączenie to centrum domowe
+      (172.17.10.29, lsof) - iPhone i Mac sterują przez nie; centrum
+      subskrybuje On (PUT "ev":true). Wszystkie zapisy przyszły tą
+      jedną sesją, więc ADK nie wysłał ani jednego EVENT/1.0 (zapisujący
+      nie dostaje eventu o własnym zapisie) - synchronizację robi
+      centrum. Ścieżkę eventów ADK (HAPAccessoryServerRaiseEvent ->
+      EVENT do subskrybenta) sprawdzi LightbulbThreads (4.4).)
+  [x] Restart procesu: parowanie zachowane, akcesorium odpowiada.
+      (2026-12-05: Ctrl-C i ponowne uruchomienie - tożsamość wczytana
+      (bez "Generated new"), nowy port efemeryczny (56865 -> 57127)
+      znaleziony przez Bonjour; centrum domowe połączyło się po 3 s,
+      Pair Verify OK; stan On=true odczytany z 00.00 (Dom pokazuje
+      włączoną); zero Error/Fault.)
+  [~] Zerwanie połączenia (tryb samolotowy w trakcie) - proces nie
       ginie od SIGPIPE (weryfikacja P4).
+      ZMIANA (2026-12-05): tryb samolotowy nic nie sprawdza - iPhone
+      steruje przez centrum domowe, nie łączy się z akcesorium.
+      Zamiast tego skrypt (poza repo): połączenia TCP z localhost,
+      GET /accessories (1 lub 20 w potoku), natychmiastowy RST
+      (SO_LINGER 0), 500 rund. Wariant (b) - wyłączenie centrum
+      domowego - pominięty (decyzja użytkownika).
+      WYNIK: SIGPIPE OK - send() -> "Broken pipe" (EPIPE) 2 x,
+      recv() -> ECONNRESET, sesje zamykane poprawnie; proces nie ginie
+      od sygnału (P4 nadal niepotrzebna).
+      NOWY BŁĄD: w 4. rundzie proces kończy się HAPFatalError
+      (HAPPlatformTCPStreamManager.c:479) - połączenie zresetowane
+      przed accept(): setsockopt(TCP_NODELAY) na macOS zwraca EINVAL,
+      a PAL traktuje to jako błąd krytyczny. Każdy host w LAN (bez
+      parowania) może tak zatrzymać akcesorium - łata P9 (3.2).
+      Test do powtórzenia po P9.
   [ ] Usunięcie z aplikacji Dom -> ADK czyści parowania; ponowne
       parowanie działa.
   [ ] Dostęp zdalny przez centrum domowe.

@@ -49,6 +49,14 @@ in its header referring to this file.
   with `HAPPrecondition`. The original code fails the same way with
   OpenSSL 3/4, so the P3 differential test (old and new code on the same
   OpenSSL) and HAPCryptoTest (96-bit nonces only) did not detect it.
+- `PAL/POSIX/HAPPlatformTCPStreamManager.c` (P9) - a connection reset by
+  the peer before `accept` no longer terminates the process. On macOS
+  `setsockopt(TCP_NODELAY)` on such a socket fails with `EINVAL`, and
+  `HAPPlatformTCPStreamManagerAcceptTCPStream` called `HAPFatalError`, so
+  any host on the network could stop the accessory without pairing. The
+  socket is now closed and `kHAPError_Busy` is returned (as for
+  `ECONNABORTED` from `accept`); the caller in `HAP/` logs it and keeps
+  running.
 - `Tests/HAPCryptoTest.c` (P8) - RFC 8439 A.5 ChaCha20-Poly1305 vector
   (nonce with a zero 32-bit prefix) tested with the full 96-bit nonce and
   with the 64-bit nonce, one-shot and incremental.
