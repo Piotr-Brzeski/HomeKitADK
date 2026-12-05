@@ -9,6 +9,11 @@
 #                  -x PAL/Mock/HAPPlatformSystemCommand.h PAL/Mock
 #
 # Build and run: xcodegen/run_tests.sh
+#
+# Not built (as upstream on Darwin or not applicable):
+#   HAPPlatformSystemCommandTest (excluded upstream on Darwin),
+#   HAPExhaustiveUTF8Test (very long, skipped upstream),
+#   HAPBLEEventTest, HAPBLETransactionParseRequestTest (no BLE support).
 
 settingGroups:
   hap-test-settings:
@@ -543,6 +548,249 @@ targets:
         - hap-test-tool-settings
     sources:
       - path: ../Tests/HAPCryptoTest.c
+        group: Tests
+    dependencies:
+      - target: hap-core-mock
+      - target: hap-pal-mock
+      - target: hap-crypto-openssl
+
+  HAPAccessorySetupGetSetupHashTest:
+    platform: macOS
+    type: tool
+    settings:
+      groups:
+        - hap-test-tool-settings
+    sources:
+      - path: ../Tests/HAPAccessorySetupGetSetupHashTest.c
+        group: Tests
+    dependencies:
+      - target: hap-core-mock
+      - target: hap-pal-mock
+      - target: hap-crypto-openssl
+
+  HAPAccessorySetupGetSetupPayloadTest:
+    platform: macOS
+    type: tool
+    settings:
+      groups:
+        - hap-test-tool-settings
+    sources:
+      - path: ../Tests/HAPAccessorySetupGetSetupPayloadTest.c
+        group: Tests
+    dependencies:
+      - target: hap-core-mock
+      - target: hap-pal-mock
+      - target: hap-crypto-openssl
+
+  HAPAccessorySetupTest:
+    platform: macOS
+    type: tool
+    settings:
+      groups:
+        - hap-test-tool-settings
+    sources:
+      - path: ../Tests/HAPAccessorySetupTest.c
+        group: Tests
+    dependencies:
+      - target: hap-core-mock
+      - target: hap-pal-mock
+      - target: hap-crypto-openssl
+
+  HAPBase+FloatTests:
+    platform: macOS
+    type: tool
+    settings:
+      groups:
+        - hap-test-tool-settings
+      base:
+        # The test defines its own NAN (0.0F / 0.0F), already defined by
+        # the clang headers. Replaces (not extends) WARNING_CFLAGS from
+        # hap-settings: + -Wno-macro-redefined.
+        WARNING_CFLAGS: -Wall -Wextra -Wno-expansion-to-defined -Wno-nullability-completeness -Wno-macro-redefined
+    sources:
+      - path: ../Tests/HAPBase+FloatTests.c
+        group: Tests
+    dependencies:
+      - target: hap-core-mock
+      - target: hap-pal-mock
+      - target: hap-crypto-openssl
+
+  HAPBase+IntTests:
+    platform: macOS
+    type: tool
+    settings:
+      groups:
+        - hap-test-tool-settings
+    sources:
+      - path: ../Tests/HAPBase+IntTests.c
+        group: Tests
+    dependencies:
+      - target: hap-core-mock
+      - target: hap-pal-mock
+      - target: hap-crypto-openssl
+
+  HAPBase+StringTests:
+    platform: macOS
+    type: tool
+    settings:
+      groups:
+        - hap-test-tool-settings
+    sources:
+      - path: ../Tests/HAPBase+StringTests.c
+        group: Tests
+    dependencies:
+      - target: hap-core-mock
+      - target: hap-pal-mock
+      - target: hap-crypto-openssl
+
+  HAPImportTest:
+    platform: macOS
+    type: tool
+    settings:
+      groups:
+        - hap-test-tool-settings
+    sources:
+      - path: ../Tests/HAPImportTest.c
+        group: Tests
+    dependencies:
+      - target: hap-core-mock
+      - target: hap-pal-mock
+      - target: hap-crypto-openssl
+
+  HAPIPAccessoryProtocolReadCharacteristicWriteRequestsTest:
+    platform: macOS
+    type: tool
+    settings:
+      groups:
+        - hap-test-tool-settings
+    sources:
+      - path: ../Tests/HAPIPAccessoryProtocolReadCharacteristicWriteRequestsTest.c
+        group: Tests
+    dependencies:
+      - target: hap-core-mock
+      - target: hap-pal-mock
+      - target: hap-crypto-openssl
+
+  HAPIPAccessoryProtocolReadPrepareWriteRequestTest:
+    platform: macOS
+    type: tool
+    settings:
+      groups:
+        - hap-test-tool-settings
+    sources:
+      - path: ../Tests/HAPIPAccessoryProtocolReadPrepareWriteRequestTest.c
+        group: Tests
+    dependencies:
+      - target: hap-core-mock
+      - target: hap-pal-mock
+      - target: hap-crypto-openssl
+
+  HAPIPAccessoryProtocolReadStringCharacteristicWriteRequestsTest:
+    platform: macOS
+    type: tool
+    settings:
+      groups:
+        - hap-test-tool-settings
+    sources:
+      - path: ../Tests/HAPIPAccessoryProtocolReadStringCharacteristicWriteRequestsTest.c
+        group: Tests
+    dependencies:
+      - target: hap-core-mock
+      - target: hap-pal-mock
+      - target: hap-crypto-openssl
+
+  HAPIPAccessoryProtocolSerializeCharacteristicReadResponseTest:
+    platform: macOS
+    type: tool
+    settings:
+      groups:
+        - hap-test-tool-settings
+    sources:
+      - path: ../Tests/HAPIPAccessoryProtocolSerializeCharacteristicReadResponseTest.c
+        group: Tests
+    dependencies:
+      - target: hap-core-mock
+      - target: hap-pal-mock
+      - target: hap-crypto-openssl
+
+  HAPIPAccessoryProtocolSerializeStringCharacteristicReadResponseTest:
+    platform: macOS
+    type: tool
+    settings:
+      groups:
+        - hap-test-tool-settings
+    sources:
+      - path: ../Tests/HAPIPAccessoryProtocolSerializeStringCharacteristicReadResponseTest.c
+        group: Tests
+    dependencies:
+      - target: hap-core-mock
+      - target: hap-pal-mock
+      - target: hap-crypto-openssl
+
+  HAPJSONUtilsTest:
+    platform: macOS
+    type: tool
+    settings:
+      groups:
+        - hap-test-tool-settings
+    sources:
+      - path: ../Tests/HAPJSONUtilsTest.c
+        group: Tests
+    dependencies:
+      - target: hap-core-mock
+      - target: hap-pal-mock
+      - target: hap-crypto-openssl
+
+  HAPTLVTest:
+    platform: macOS
+    type: tool
+    settings:
+      groups:
+        - hap-test-tool-settings
+    sources:
+      - path: ../Tests/HAPTLVTest.c
+        group: Tests
+    dependencies:
+      - target: hap-core-mock
+      - target: hap-pal-mock
+      - target: hap-crypto-openssl
+
+  HAPUTF8Test:
+    platform: macOS
+    type: tool
+    settings:
+      groups:
+        - hap-test-tool-settings
+    sources:
+      - path: ../Tests/HAPUTF8Test.c
+        group: Tests
+    dependencies:
+      - target: hap-core-mock
+      - target: hap-pal-mock
+      - target: hap-crypto-openssl
+
+  HAPUUIDTest:
+    platform: macOS
+    type: tool
+    settings:
+      groups:
+        - hap-test-tool-settings
+    sources:
+      - path: ../Tests/HAPUUIDTest.c
+        group: Tests
+    dependencies:
+      - target: hap-core-mock
+      - target: hap-pal-mock
+      - target: hap-crypto-openssl
+
+  util_base64_test:
+    platform: macOS
+    type: tool
+    settings:
+      groups:
+        - hap-test-tool-settings
+    sources:
+      - path: ../Tests/util_base64_test.c
         group: Tests
     dependencies:
       - target: hap-core-mock

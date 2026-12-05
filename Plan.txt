@@ -18,8 +18,8 @@ OpenSSL 4.1.1; kompilacja -fsyntax-only -std=gnu11 -Wall -Wextra).
 STAN: etap 0 zrobiony (commit 0d498f9 "XcodeGen build skeleton").
 Decyzje z sekcji 8 podjęte (2026-12-05).
 Etap 1 zakończony (kryterium wyjścia spełnione 2026-12-05).
-Następny krok: etap 2 (4.1) - AccessorySetupGenerator, Lightbulb,
-provision.sh.
+Etap 2: 4.1 i 4.2 zrobione (2026-12-05). Następny krok: 4.3 - test
+z iPhone'em (ręczny, użytkownik), potem 4.4.
 
 
 ---------------------------------------------------------------------------
@@ -604,6 +604,33 @@ HAPCryptoTest przechodzi po łacie P3.
     WALIDACJA: nazwy plików i format (setup ID / code zakończone \0)
     zgodne z Tools/provision_raspi.sh i HAPPlatformKeyValueStore.c.
 
+  [x] ZROBIONE (2026-12-05):
+  - examples.yml: settingGroups hap-tool-settings (hap-settings
+    + openssl@4/lib, -lcrypto) dla AccessorySetupGenerator, Lightbulb
+    i hap-cpp-check.
+  - AccessorySetupGenerator: Tools/AccessorySetupGenerator/Main.c + trzy
+    biblioteki; buduje się z -Werror bez ostrzeżeń (Debug, Release).
+    Odrzuca niedozwolone kody (np. 123-45-678) i setup ID (małe litery).
+  - Lightbulb: Applications/Main.c + Lightbulb/App.c, DB.c;
+    HEADER_SEARCH_PATHS + Applications/Lightbulb (Main.c dołącza App.h,
+    DB.h); definicje IP=1 i HAP_LOG_LEVEL=3 w Debug i Release (Release
+    + HAP_DISABLE_ASSERTS=1). -Wstrict-prototypes w źródłach przykładu
+    upstream (AppGetAccessoryInfo(), AppDeinitialize()) -
+    CLANG_WARN_STRICT_PROTOTYPES: false tylko w tym targecie (jak
+    w testach; bez łatania źródeł). Nie uruchamiany jeszcze - 4.3.
+  - provision.sh (sh, macOS/Linux): --category N (wymagane),
+    --setup-code, --setup-id, --generator, katalog store (domyślnie
+    .HomeKitStore w katalogu bieżącym). Zapisuje 40.10 (400 B),
+    40.11 (5 B), 40.12 (11 B) i sprawdza rozmiary; inne pliki store
+    (parowania) zostają. Wymaga perl (hex -> binarnie). QR przez
+    qrencode -t ANSIUTF8, jeśli zainstalowany (obecnie nie jest).
+    Uwaga: upstream zapisuje 40.12 tylko z --nfc; zapis zawsze jest
+    nieszkodliwy (PAL czyta go tylko dla NFC/wyświetlacza) i pozwala
+    odczytać kod później.
+    WERYFIKACJA: dla kodu stałego i losowego verifier z 40.10
+    przeliczony przez HAP_srp_verifier("Pair-Setup", kod z 40.12,
+    sól z 40.10) - ZGODNY; po zmianie cyfry kodu - niezgodny.
+
 4.2. Testy (xcodegen/tests.yml)
   - hap-core-mock (library.static): te same źródła co hap-core, ale
     nagłówki z PAL/Mock i definicja HAP_TESTING (jak typ "Test"
@@ -629,6 +656,16 @@ HAPCryptoTest przechodzi po łacie P3.
     w etapie 1 (3.1 krok 4); tu dochodzą pozostałe testy.
   - Skrypt xcodegen/run_tests.sh: buduje i uruchamia wszystkie testy,
     kończy się kodem != 0 przy błędzie.
+
+  [x] ZROBIONE (2026-12-05): 17 testów dodanych do tests.yml i listy
+    TESTS w run_tests.sh (razem 18 z HAPCryptoTest): minimum z listy
+    + HAPUTF8Test, HAPUUIDTest, util_base64_test. Wszystkie przechodzą
+    w Debug i Release (36 uruchomień, ok. 36 s z budowaniem).
+    HAPBase+FloatTests: własny #define NAN koliduje z nagłówkiem clang
+    (-Wmacro-redefined) - -Wno-macro-redefined tylko w tym targecie
+    (bez łatania źródła; znaczenie to samo - cichy NaN).
+    run_tests.sh: znacznik "=== run" i komunikat końcowy od nowej linii
+    (wyjście testów nie zawsze kończy się znakiem nowej linii).
 
   WALIDACJA (2026-12-05):
   - W Tests/ jest 21 plików testów (nie 19). Poza listą minimum są

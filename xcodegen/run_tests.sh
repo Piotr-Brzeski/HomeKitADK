@@ -11,6 +11,23 @@ cd "$(dirname "$0")/.."
 
 TESTS="
 HAPCryptoTest
+HAPAccessorySetupGetSetupHashTest
+HAPAccessorySetupGetSetupPayloadTest
+HAPAccessorySetupTest
+HAPBase+FloatTests
+HAPBase+IntTests
+HAPBase+StringTests
+HAPImportTest
+HAPIPAccessoryProtocolReadCharacteristicWriteRequestsTest
+HAPIPAccessoryProtocolReadPrepareWriteRequestTest
+HAPIPAccessoryProtocolReadStringCharacteristicWriteRequestsTest
+HAPIPAccessoryProtocolSerializeCharacteristicReadResponseTest
+HAPIPAccessoryProtocolSerializeStringCharacteristicReadResponseTest
+HAPJSONUtilsTest
+HAPTLVTest
+HAPUTF8Test
+HAPUUIDTest
+util_base64_test
 "
 
 configurations=${*:-Debug Release}
@@ -28,7 +45,8 @@ for configuration in $configurations; do
 		fi
 	done
 	for test in $TESTS; do
-		echo "=== run $configuration $test"
+		# Leading newline: test output may not end with one.
+		printf '\n=== run %s %s\n' "$configuration" "$test"
 		if ! "build/$configuration/$test"; then
 			echo "TEST FAILED: $configuration $test" >&2
 			exit 1
@@ -36,4 +54,4 @@ for configuration in $configurations; do
 	done
 done
 
-echo "ALL TESTS PASSED"
+printf '\nALL TESTS PASSED\n'
