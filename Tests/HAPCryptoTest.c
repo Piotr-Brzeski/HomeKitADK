@@ -4,9 +4,9 @@
 // you may not use this file except in compliance with the License.
 // See [CONTRIBUTORS.md] for the list of HomeKit ADK project authors.
 //
-// Modified in the xcodegen fork: test_chacha20_poly1305_inc fixed (did not
+// Modified in this fork: test_chacha20_poly1305_inc fixed (did not
 // compile with HAP_IP); ChaCha20-Poly1305 vector with a 64-bit nonce added.
-// See CHANGES-xcodegen.md.
+// See CHANGES.md.
 
 #include "HAPPlatform.h"
 #include "HAPCrypto.h"
@@ -127,7 +127,7 @@ static const uint8_t chacha20_poly1305_ct[] = {
 // https://www.rfc-editor.org/rfc/rfc8439#appendix-A.5
 // The 96-bit nonce of this vector starts with 32 zero bits, so it also checks
 // the 64-bit nonces used by HAP (e.g. "PS-Msg05"), which are padded with
-// leading zeros (added in the xcodegen fork, P8).
+// leading zeros (added in this fork).
 
 static const uint8_t chacha20_poly1305_hap_key[] = {
     0x1c, 0x92, 0x40, 0xa5, 0xeb, 0x55, 0xd3, 0x8a, 0xf3, 0x33, 0x88, 0x86, 0x04, 0xf6, 0xb5, 0xf0,

@@ -19,11 +19,22 @@ STAN: etap 0 zrobiony (commit 0d498f9 "XcodeGen build skeleton").
 Decyzje z sekcji 8 podjęte (2026-12-05).
 Etap 1 zakończony (kryterium wyjścia spełnione 2026-12-05).
 Etap 2: 4.1, 4.2 i część automatyczna 4.4 zrobione (2026-12-05).
-Następny krok: testy ręczne z iPhone'em - 4.3 (Lightbulb) i 4.4
-(LightbulbThreads, z TSan) - użytkownik.
-4.3 w toku: pierwsze parowanie z iPhone'em wykryło błąd ChaCha20-Poly1305
-z OpenSSL 3/4 - łata P8 (3.2) wprowadzona 2026-12-05; po niej parowanie
-kodem działa.
+Testy ręczne z iPhone'em: 4.4 (LightbulbThreads, TSan) zakończone
+2026-12-06; 4.3 zaliczone (test kilkugodzinny 14,5 h, 0 wycieków,
+zakończony 2026-12-06; zapora pominięta decyzją użytkownika).
+Etap 2 zakończony - kryterium wyjścia spełnione (2026-12-06).
+Sprzątanie po testach ręcznych zrobione (2026-12-06): Acme Light Bulb
+usunięta z Dom przy działającym procesie (Remove Pairing, A0.* usunięte,
+sf=1, potem leaks nadal 0), proces zatrzymany, katalog testowy usunięty,
+w Bonjour (_hap._tcp) nie zostało nic z testów.
+Etap 3 zakończony - kryterium wyjścia spełnione (2026-12-06):
+README-xcodegen.md napisany, projekt-konsument z forkiem jako submodułem
+buduje się (Debug, Release) i działa. Wymaga USE_HEADERMAP: false
+w targecie konsumenta (5.2).
+Następny krok: opcjonalnie etap 4 (Linux, sekcja 6).
+Testy ręczne wykryły dwa błędy: ChaCha20-Poly1305 z OpenSSL 3/4
+(łata P8, commit cd4f4e2) i zakończenie procesu przy RST przed accept
+na macOS (łata P9, commit e4b0cde).
 
 
 ---------------------------------------------------------------------------
@@ -589,8 +600,11 @@ Kryterium wyjścia: fork, gałąź xcodegen, pusty szkielet plików.
         gniazdo nasłuchujące (brak wycieku deskryptorów).
         Kontrola negatywna: ten sam skrypt przed łatą - HAPFatalError
         w 4. rundzie.
-      - Pozostaje: bramka na sparowanej instancji z centrum domowym
-        (4.3).
+      - Bramka na sparowanej instancji z centrum domowym (4.3,
+        2026-12-05): 500 rund - proces żyje, 0 Fault; nowa ścieżka
+        166 x, EPIPE 108 x, ECONNRESET 226 x; 334 sesje otwarte =
+        334 zamknięte; połączenie centrum (172.17.10.29:49987) to samo
+        przed i po teście - nie zerwane. ZALICZONE.
   [~] P5  Ostrzeżenia nowego clang (np. -Wstrict-prototypes,
       -Wunused-but-set-variable): poprawić w źródłach, jeśli zmiana jest
       trywialna, w przeciwnym razie wyłączyć konkretne ostrzeżenie
@@ -633,7 +647,10 @@ Kryterium wyjścia: fork, gałąź xcodegen, pusty szkielet plików.
   niżej). Konsumenci dodają nagłówki HAP przez
   SYSTEM_HEADER_SEARCH_PATHS (-isystem, wycisza nagłówki;
   NinjaGen już to obsługuje) albo -Wno-nullability-extension
-  -Wno-gcc-compat. hap-cpp-check: -I + te dwa -Wno-..., aby nadal
+  -Wno-gcc-compat.
+  KOREKTA (2026-12-06, etap 3): w Xcode -isystem działa tylko
+  z USE_HEADERMAP: false w targecie konsumenta (mapy nagłówków
+  znajdują nagłówki ADK wcześniej) - patrz 5.2. hap-cpp-check: -I + te dwa -Wno-..., aby nadal
   wychwytywać inne problemy z -Werror.
 
   [x] P6  HAP/HAP.h - komentarze dokumentacji (3.1 krok 6).
@@ -765,14 +782,20 @@ HAPCryptoTest przechodzi po łacie P3.
       (90.*) 0400 - do rozważenia umask w skrypcie.)
   [x] Uruchomienie: ogłoszenie _hap._tcp widoczne
       (dns-sd -B _hap._tcp). (2026-12-05: sf=1, ci=5, c#=1.)
-  [ ] Zgoda zapory macOS na połączenia przychodzące.
-  [~] Parowanie kodem i przez QR w aplikacji Dom.
+  [-] Zgoda zapory macOS na połączenia przychodzące.
+      (2026-12-05: POMINIĘTE - decyzja użytkownika. Zapora na Macu
+      testowym wyłączona; sprawdzenie wymagałoby jej włączenia
+      (sudo). Konsument z włączoną zaporą dostaje standardowe okno
+      zgody systemu - do wzmianki w README (5.1).)
+  [x] Parowanie kodem i przez QR w aplikacji Dom.
       (2026-12-05: pierwsza próba przez QR - akcesorium znalezione,
       SRP OK, błąd w M5 -> łata P8.)
       [x] Kodem (2026-12-05, po P8): Pair Setup M1-M6, 3 x Pair Verify,
           List Pairings + Add Pairing - w store A0.00 (admin) i A0.01;
           sf=0; zero linii Error/Fault; nowe pliki store 0400.
-      [ ] Przez QR - po usunięciu z Dom (krok "Usunięcie...").
+      [x] Przez QR (2026-12-05, po usunięciu z Dom, te same dane
+          provisioningu): Pair Setup M1-M6, Add Pairing - A0.00
+          i A0.01 ponownie; sf=0; centrum połączone; zero Error/Fault.
   [x] Włączanie/wyłączanie, odczyt stanu, event widoczny na drugim
       urządzeniu (iPad / drugi iPhone / centrum domowe).
       (2026-12-05: włączanie/wyłączanie z iPhone'a i z Dom na Macu
@@ -791,7 +814,7 @@ HAPCryptoTest przechodzi po łacie P3.
       znaleziony przez Bonjour; centrum domowe połączyło się po 3 s,
       Pair Verify OK; stan On=true odczytany z 00.00 (Dom pokazuje
       włączoną); zero Error/Fault.)
-  [~] Zerwanie połączenia (tryb samolotowy w trakcie) - proces nie
+  [x] Zerwanie połączenia (tryb samolotowy w trakcie) - proces nie
       ginie od SIGPIPE (weryfikacja P4).
       ZMIANA (2026-12-05): tryb samolotowy nic nie sprawdza - iPhone
       steruje przez centrum domowe, nie łączy się z akcesorium.
@@ -807,11 +830,38 @@ HAPCryptoTest przechodzi po łacie P3.
       przed accept(): setsockopt(TCP_NODELAY) na macOS zwraca EINVAL,
       a PAL traktuje to jako błąd krytyczny. Każdy host w LAN (bez
       parowania) może tak zatrzymać akcesorium - łata P9 (3.2).
-      Test do powtórzenia po P9.
-  [ ] Usunięcie z aplikacji Dom -> ADK czyści parowania; ponowne
+      PO P9 (2026-12-05): 500 rund na sparowanej instancji - proces
+      żyje, centrum domowe dalej połączone (szczegóły w P9).
+  [x] Usunięcie z aplikacji Dom -> ADK czyści parowania; ponowne
       parowanie działa.
-  [ ] Dostęp zdalny przez centrum domowe.
-  [ ] Test kilkugodzinny: brak wycieków (leaks / Instruments).
+      [x] Usunięcie (2026-12-05): Remove Pairing M1/M2, "No admin
+          pairing found. Removing all pairings." - A0.00 i A0.01
+          usunięte, 90.* (tożsamość) i 40.* (provisioning) zostały;
+          sesja centrum zamknięta ("Pairing removed, closing
+          session"); Bonjour sf=1 (id bez zmian). Centrum próbowało
+          jeszcze raz Pair Verify - przerwało po M2, sesja zamknięta
+          poprawnie. Proces działa, brak nowych Error/Fault.
+      [x] Ponowne parowanie - przez QR, tymi samymi danymi (bez
+          ponownego provision.sh) - patrz punkt parowania.
+  [x] Dostęp zdalny przez centrum domowe.
+      (2026-12-05: iPhone bez Wi-Fi, przez sieć komórkową - 6 przełączeń
+      OK; zapisy przyszły istniejącą sesją centrum domowego
+      (172.17.10.29:49987, bez nowego Pair Verify). Wykonane zaraz po
+      bramce P9 - akcesorium działa normalnie po 500 rundach RST.)
+  [x] Test kilkugodzinny: brak wycieków (leaks / Instruments).
+      START (2026-12-05 20:51, Lightbulb Debug z P8 i P9,
+      MallocStackLogging=1, sparowany, centrum połączone; proces po
+      bramce P9 i parowaniu QR): leaks - 0 leaks, 6762 węzłów / 543 KB,
+      physical footprint 5632K. Po kilku godzinach porównać: leaks,
+      liczbę węzłów i footprint (wzrost bez wycieku też jest błędem).
+      KONIEC (2026-12-06 11:23, ok. 14,5 h od startu): leaks - 0 leaks,
+      6762 węzłów / 543 KB (bez zmian), physical footprint 5568K
+      (szczyt 5632K = wartość startowa). W tym czasie: 957 sesji
+      zapytań (odczyty firmware.revision co ok. 1 min - utrzymanie
+      połączenia przez centrum), 64 zapisy On (32 x true, 32 x false),
+      11 odczytów On; 0 x Error/Fault. Centrum połączyło się ponownie
+      (port 49987 -> 49990) bez błędów w logu. Deskryptory: nasłuch,
+      1 połączenie centrum, bez wycieku gniazd. Kryterium spełnione.
 
 4.4. Test wielowątkowości (ważny dla przyszłych konsumentów)
   - Mały przykład (opcjonalny target): drugi wątek co 1 s wywołuje
@@ -857,10 +907,30 @@ HAPCryptoTest przechodzi po łacie P3.
     niezapisywany w KV store. -pedantic tylko dla C++
     (OTHER_CPLUSPLUSFLAGS), C jak Lightbulb. Buduje się (Debug,
     Release, TSan). Nie uruchamiany - wymaga iPhone'a (jak 4.3).
-  [ ] Test ręczny: LightbulbThreads (build TSan) sparowany z Dom -
+  [x] Test ręczny: LightbulbThreads (build TSan) sparowany z Dom -
       światło przełącza się co 1 s w aplikacji, brak raportów TSan
       po kilku minutach (także przy jednoczesnym przełączaniu
       z iPhone'a).
+      WYNIK (2026-12-05, build/TSan/Debug/LightbulbThreads z P8 i P9,
+      osobny store, sparowany kodem, działa równolegle ze sparowanym
+      Lightbulb z testu kilkugodzinnego): ok. 7,5 min - Toggle 0..450
+      bez luk (żaden callback nie przepadł, 0 x ScheduleCallback
+      failed); 447 x EVENT/1.0 do centrum domowego (pierwsze 4
+      przełączenia przed subskrypcją) - ścieżka eventów ADK
+      potwierdzona (zob. uwaga w 4.3); w trakcie 81 zapisów On
+      z iPhone'a (także kilka na sekundę) równolegle z wątkiem
+      roboczym; 0 raportów ThreadSanitizer; zero Error/Fault.
+      Sprzątanie: usunięty z Dom przy działającym procesie - Remove
+      Pairing, "Removing all pairings", A0.* usunięte, sf=1; nadal
+      0 raportów TSan.
+      ZAKOŃCZENIE (2026-12-06): pełny log do zatrzymania procesu
+      (19:50:59Z-20:01:22Z, ok. 10,5 min) - Toggle 0..621, 622
+      przełączenia bez luk, 557 x EVENT/1.0, 0 x ScheduleCallback
+      failed, 0 raportów ThreadSanitizer, zero Error/Fault. Proces
+      zatrzymany, katalog testowy (store) usunięty, usługa zniknęła
+      z Bonjour (dns-sd -B). Build build/TSan zostaje (ignorowany
+      przez git, potrzebny do powtórzenia testu).
+      4.4 ZAKOŃCZONE.
 
 Kryterium wyjścia: wszystkie testy z 4.2 przechodzą, scenariusze 4.3
 zaliczone, TSan bez błędów w 4.4.
@@ -871,6 +941,13 @@ zaliczone, TSan bez błędów w 4.4.
 ---------------------------------------------------------------------------
 
 5.1. README-xcodegen.md
+  [x] ZROBIONE (2026-12-06): wszystkie punkty poniżej + opis targetów
+      i konfiguracji, uruchamianie przykładu, układ KV store (domeny
+      00-3F aplikacja, 40 PAL, 80-FF rdzeń), wątki (ustalenia z 4.4),
+      zapora macOS (4.3). Twierdzenia sprawdzone w kodzie:
+      Applications/Main.c NIE obsługuje SIGINT/SIGTERM (tylko
+      #include <signal.h>); HAP_LOG_LEVEL domyślnie 0 (HAPLog.h) - zero
+      komunikatów w kodzie konsumenta bez własnej definicji.
   - Wymagania: Xcode, XcodeGen, openssl@4 (Homebrew).
   - Budowa projektu samodzielnego, uruchamianie testów i przykładu.
   - Provisioning (provision.sh) i format KV store.
@@ -898,6 +975,7 @@ zaliczone, TSan bez błędów w 4.4.
       - target: hap-core            link: true
       - target: hap-pal-posix       link: true
       - target: hap-crypto-openssl  link: true
+    USE_HEADERMAP: false   (DODANE 2026-12-06 - patrz niżej)
     SYSTEM_HEADER_SEARCH_PATHS: ${HAP_ROOT}/HAP, ${HAP_ROOT}/PAL,
       ${HAP_ROOT}/PAL/POSIX
       (WALIDACJA: -isystem zamiast -I wycisza ostrzeżenia
@@ -908,12 +986,39 @@ zaliczone, TSan bez błędów w 4.4.
     OTHER_LDFLAGS: -lcrypto
     _LINUX_OTHER_LDFLAGS: -lcrypto -ldns_sd -pthread -lm
 
-5.3. Wersjonowanie
-  - Tag v0.1.0 po zakończeniu etapu macOS.
-  - Konsumenci przypinają submoduł do tagu/commita.
+  [x] TEST (2026-12-06), projekt-konsument w scratchpad (poza repo):
+      git init + git submodule add -b xcodegen <lokalne repo, HEAD
+      e4b0cde> HomeKitADK (.gitmodules jak wyżej, poza url);
+      project.yml dokładnie według 5.2; main.cpp = kopia
+      cpp_check.cpp; target z C++23, GCC_WARN_PEDANTIC: true,
+      -Wall -Wextra, -Werror, BEZ -Wno-nullability-extension.
+      - PIERWSZA PRÓBA: BUILD FAILED - setki błędów
+        -Wnullability-extension z PAL/HAPBase.h, HAPLog.h itd. mimo
+        -isystem. PRZYCZYNA: domyślne USE_HEADERMAP: YES - Xcode dodaje
+        -iquote consumer-project-headers.hmap, w którym są nagłówki ADK
+        (hap.yml wpisuje je do projektu jako pliki z buildPhase: none).
+        "HAP.h" i zagnieżdżone "HAPPlatform.h" znajdowane są przez mapę
+        (przed -isystem), więc nie są nagłówkami systemowymi.
+        Walidacja 3.3 tego nie wykryła - używała clang++ z linii
+        poleceń, bez map nagłówków.
+      - POPRAWKA: USE_HEADERMAP: false w targecie konsumenta (biblioteki
+        w hap.yml mają to już od 3.1 krok 1). W .resp brak *.hmap,
+        są -isystem do HAP, PAL, PAL/POSIX; -std=c++23 -pedantic
+        -Werror -Wall -Wextra.
+      - WYNIK: Debug i Release - BUILD SUCCEEDED, zero ostrzeżeń
+        kompilatora (jedynie libtool "HAPPlatformSystemInit.o has no
+        symbols", jak w 3.1); "consumer: OK", kod 0. Konsument linkuje
+        /opt/homebrew/opt/openssl@4/lib/libcrypto.4.dylib (otool -L).
+        External/* w SYSTEM_HEADER_SEARCH_PATHS niepotrzebne.
+      - Skutek dla konsumenta (w README): własne nagłówki znajdowane
+        tylko obok pliku dołączającego lub przez HEADER_SEARCH_PATHS.
+      - Nie sprawdzone: klonowanie z GitHub (origin/xcodegen = cd4f4e2,
+        lokalny commit e4b0cde P9 niewypchnięty - wypchnąć przed
+        użyciem w innych projektach).
 
 Kryterium wyjścia: pusty projekt testowy w osobnym katalogu dołącza
 fork jako submoduł według 5.2 i buduje hap-cpp-check-podobny program.
+  [x] SPEŁNIONE (2026-12-06).
 
 
 ---------------------------------------------------------------------------
