@@ -1,7 +1,7 @@
 name: HomeKitADK
 
 # Standalone project for developing and testing the HAP library.
-# Consumers include only hap.yml (see README-xcodegen.md).
+# Consumers include only hap.yml (see README.md).
 
 options:
   usesTabs: true

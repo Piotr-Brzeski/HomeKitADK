@@ -9,10 +9,13 @@ in its header referring to this file.
 
 - `project.yml`, `hap.yml`, `xcodegen/` - build description for XcodeGen
   (macOS) and NinjaGen (Linux), helper scripts and examples.
-- `CHANGES.md`, `README-xcodegen.md` - documentation of the fork.
+- `CHANGES.md` - documentation of the fork.
 
 ## Modified upstream files
 
+- `README.md` - rewritten as the documentation of the fork (XcodeGen
+  build, use as a submodule); the upstream description is kept, the
+  links to the upstream documentation are in the last section.
 - `PAL/POSIX/HAPPlatformRandomNumber.c` - macOS support. On
   `__APPLE__` the Linux-only `getrandom` syscall (`linux/random.h`,
   `syscall.h`) is replaced with `arc4random_buf(3)`. The check for an
