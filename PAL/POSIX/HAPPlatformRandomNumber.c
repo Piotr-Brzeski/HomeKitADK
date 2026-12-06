@@ -4,8 +4,8 @@
 // you may not use this file except in compliance with the License.
 // See [CONTRIBUTORS.md] for the list of HomeKit ADK project authors.
 //
-// Modified in the xcodegen fork: macOS support (arc4random_buf).
-// See CHANGES-xcodegen.md.
+// Modified in this fork: macOS support (arc4random_buf).
+// See CHANGES.md.
 
 #if defined(__APPLE__)
 #include <stdlib.h>

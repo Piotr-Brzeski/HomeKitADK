@@ -4,8 +4,8 @@
 // you may not use this file except in compliance with the License.
 // See [CONTRIBUTORS.md] for the list of HomeKit ADK project authors.
 //
-// Modified in the xcodegen fork: documentation comments fixed for clang
-// -Wdocumentation in C++. See CHANGES-xcodegen.md.
+// Modified in this fork: documentation comments fixed for clang
+// -Wdocumentation in C++. See CHANGES.md.
 
 #ifndef HAP_H
 #define HAP_H

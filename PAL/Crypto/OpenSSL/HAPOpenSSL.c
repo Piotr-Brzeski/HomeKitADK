@@ -4,9 +4,9 @@
 // you may not use this file except in compliance with the License.
 // See [CONTRIBUTORS.md] for the list of HomeKit ADK project authors.
 //
-// Modified in the xcodegen fork: port to the OpenSSL 3/4 API without
+// Modified in this fork: port to the OpenSSL 3/4 API without
 // deprecated functions (HMAC, SRP); ChaCha20-Poly1305 with 64-bit nonces
-// (padded to 96 bits). See CHANGES-xcodegen.md.
+// (padded to 96 bits). See CHANGES.md.
 
 #include "HAP+Internal.h"
 #include "HAPCrypto.h"

@@ -116,7 +116,7 @@ targets:
       - target: hap-crypto-openssl
 
   # Lightbulb with a worker thread that toggles the light every second
-  # through HAPPlatformRunLoopScheduleCallback (plan 4.4). Upstream
+  # through HAPPlatformRunLoopScheduleCallback. Upstream
   # Applications/Main.c and Lightbulb/DB.c (C) + lightbulb_threads.cpp
   # (C++23) instead of Lightbulb/App.c.
   LightbulbThreads:

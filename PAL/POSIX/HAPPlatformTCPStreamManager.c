@@ -4,8 +4,8 @@
 // you may not use this file except in compliance with the License.
 // See [CONTRIBUTORS.md] for the list of HomeKit ADK project authors.
 //
-// Modified in the xcodegen fork: a connection reset before accept no longer
-// terminates the process. See CHANGES-xcodegen.md.
+// Modified in this fork: a connection reset before accept no longer
+// terminates the process. See CHANGES.md.
 
 #include <errno.h>
 #include <fcntl.h>
@@ -479,7 +479,7 @@ HAPError HAPPlatformTCPStreamManagerAcceptTCPStream(
     e = SetNodelay(fileDescriptor);
     if (e != 0) {
         // On macOS setsockopt fails with EINVAL when the connection was reset by the peer before accept.
-        // Drop the connection instead of terminating the process (xcodegen fork, P9).
+        // Drop the connection instead of terminating the process.
         HAPLog(&logObject, "Failed to disable Nagle's algorithm for TCP stream socket. Dropping connection.");
         HAPLogDebug(&logObject, "close(%d);", fileDescriptor);
         e = close(fileDescriptor);
